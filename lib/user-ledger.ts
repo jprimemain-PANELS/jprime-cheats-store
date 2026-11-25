@@ -37,6 +37,8 @@ export type LedgerEntry = {
   method: "WALLET" | "UPI" | "ADMIN" | "—";
   /** Wallet balance right after this event. For UPI purchases it is the balance at that time. */
   balanceAfter: number | null;
+  /** Old records with no saved time: where they most likely happened, worked out from the balances (ISO). */
+  estAt?: string;
   note?: string;
   /** Only for purchases / failed payments: was the product key released? */
   keyStatus?: KeyStatus;
@@ -360,9 +362,10 @@ export function buildUserLedger(
   }
 
   /* Newest first; entries without a stored time go to the bottom (newest id first). */
+  placeUndated(entries);
   entries.sort((a, b) => {
-    const ta = a.at ? Date.parse(a.at) : 0;
-    const tb = b.at ? Date.parse(b.at) : 0;
+    const ta = a.at ? Date.parse(a.at) : a.estAt ? Date.parse(a.estAt) : 0;
+    const tb = b.at ? Date.parse(b.at) : b.estAt ? Date.parse(b.estAt) : 0;
     if (ta !== tb) return tb - ta;
     return b.id.localeCompare(a.id, undefined, { numeric: true });
   });
@@ -399,4 +402,77 @@ export function buildUserLedger(
   for (const k of ["walletTopups", "adminCredits", "spentFromWallet", "paidByUpi", "refunds"] as const) summary[k] = round2(summary[k]);
 
   return { entries, summary };
+}
+
+
+const MOVES_WALLET = new Set<LedgerKind>(["deposit", "admin_credit", "admin_debit", "wallet_purchase", "refund", "other"]);
+const balBefore = (e: LedgerEntry): number | null =>
+  e.balanceAfter === null ? null : round2(e.direction === "in" ? e.balanceAfter - e.amount : e.balanceAfter + e.amount);
+
+/**
+ * Wallet rows saved WITHOUT a time (old top-ups, refunds, admin credits) used to sink to the bottom, far from the
+ * purchases they belong to. Every wallet row knows the balance after it, so "balance before" of one row equals
+ * "balance after" of the previous row. Using the dated rows as anchors, slot each undated row into the gap whose
+ * balances it bridges. Best effort: a row that cannot be placed safely simply stays at the bottom. Sets `estAt` only.
+ */
+export function placeUndated(entries: LedgerEntry[]): void {
+  const wallet = entries.filter((e) => MOVES_WALLET.has(e.kind) && e.balanceAfter !== null);
+  const anchors = wallet.filter((e) => e.at).sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
+  const free = wallet.filter((e) => !e.at);
+  if (!anchors.length || !free.length) return;
+  const used = new Set<LedgerEntry>();
+  const eq = (x: number | null, y: number | null) => x !== null && y !== null && Math.abs(x - y) < 0.005;
+
+  // chain of free rows that leads from balance `from` to balance `to` (depth and effort limited)
+  function path(from: number, to: number): LedgerEntry[] | null {
+    let budget = 3000;
+    const walk = (cur: number, taken: LedgerEntry[]): LedgerEntry[] | null => {
+      if (taken.length > 0 && eq(cur, to)) return taken;
+      if (taken.length >= 8 || budget-- <= 0) return null;
+      for (const f of free) {
+        if (used.has(f) || taken.includes(f) || !eq(balBefore(f), cur)) continue;
+        const r = walk(f.balanceAfter!, [...taken, f]);
+        if (r) return r;
+      }
+      return null;
+    };
+    return walk(from, []);
+  }
+  const place = (rows: LedgerEntry[], baseMs: number, dir: 1 | -1) =>
+    rows.forEach((r, i) => { used.add(r); r.estAt = new Date(baseMs + dir * (dir === 1 ? i + 1 : rows.length - i)).toISOString(); });
+
+  // A dated row whose balance does not fit the chain is skipped over (look up to 3 dated rows ahead).
+  for (let i = 0; i < anchors.length - 1; ) {
+    const a = anchors[i];
+    let moved = false;
+    for (let j = i + 1; j < anchors.length && j <= i + 3 && !moved; j++) {
+      const b = anchors[j];
+      if (eq(a.balanceAfter, balBefore(b))) { i = j; moved = true; break; }
+      const r = path(a.balanceAfter!, balBefore(b)!);
+      if (r) { place(r, Date.parse(a.at!), 1); i = j; moved = true; }
+    }
+    if (!moved) i++;
+  }
+  // after the newest dated row: follow only an unambiguous chain
+  let cur: LedgerEntry = anchors[anchors.length - 1];
+  let curMs = Date.parse(cur.at!);
+  for (let n = 0; n < 8; n++) {
+    const next = free.filter((f) => !used.has(f) && eq(balBefore(f), cur.balanceAfter));
+    if (next.length !== 1) break;
+    curMs += 1;
+    used.add(next[0]);
+    next[0].estAt = new Date(curMs).toISOString();
+    cur = next[0];
+  }
+  // before the oldest dated row: walk backwards, unambiguous only
+  let first = anchors[0];
+  let firstMs = Date.parse(first.at!);
+  for (let n = 0; n < 8; n++) {
+    const prev = free.filter((f) => !used.has(f) && eq(f.balanceAfter, balBefore(first)));
+    if (prev.length !== 1) break;
+    used.add(prev[0]);
+    prev[0].estAt = new Date(firstMs - (n + 1)).toISOString();
+    first = prev[0];
+    firstMs = Date.parse(prev[0].estAt);
+  }
 }

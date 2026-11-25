@@ -14,6 +14,7 @@ type Entry = {
   direction: "in" | "out";
   method: "WALLET" | "UPI" | "ADMIN" | "—";
   balanceAfter: number | null;
+  estAt?: string;
   note?: string;
   keyStatus?: "released" | "not_released" | "problem" | "pending";
   keyText?: string;
@@ -141,7 +142,7 @@ export default function UserLedger({
       if (filter === "problems" && !(e.keyStatus === "not_released" || e.keyStatus === "problem")) return false;
       if (filter === "other" && !(e.kind === "refund" || e.kind === "admin_debit" || e.kind === "other")) return false;
       if (filter === "unpaid" && e.kind !== "topup_pending") return false;
-      if (since && !(e.at && Date.parse(e.at) >= since)) return false;
+      if (since && !((e.at || e.estAt) && Date.parse((e.at || e.estAt)!) >= since)) return false;
       if (q && !`${e.title} ${e.product ?? ""} ${e.duration ?? ""} ${e.keyText ?? ""} ${e.orderId ?? ""} ${e.note ?? ""} ${e.statusText ?? ""}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -168,7 +169,7 @@ export default function UserLedger({
   const byDay = useMemo(() => {
     const groups: { day: string; items: Entry[] }[] = [];
     for (const e of visible.slice(0, limit)) {
-      const day = e.at ? new Date(e.at).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "Older records (time was not saved)";
+      const day = (e.at || e.estAt) ? new Date((e.at || e.estAt)!).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "Older records (time was not saved)";
       const g = groups[groups.length - 1];
       if (g && g.day === day) g.items.push(e); else groups.push({ day, items: [e] });
     }
@@ -402,7 +403,7 @@ export default function UserLedger({
                     </p>
                     <p className="text-[11px] text-slate-300 mt-0.5">{plain(e)}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      {when(e.at)}
+                      {e.at ? when(e.at) : e.estAt ? "Time not saved · placed here by the wallet balances" : when(e.at)}
                       {e.statusText && (
                         <span className={`font-semibold ${statusTone}`}>
                           {" · "}
