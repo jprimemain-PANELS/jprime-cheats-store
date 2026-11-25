@@ -732,6 +732,9 @@ export function ProductCard({ product, index }: ProductCardProps) {
               referrerPolicy="strict-origin-when-cross-origin"
               sandbox="allow-scripts allow-same-origin allow-presentation"
             />
+          ) : videoSource?.kind === "image" ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={videoSource.src} alt={product.name} loading="lazy" className="h-full w-full object-cover" />
           ) : videoSource?.kind === "file" ? (
             <video
               controls

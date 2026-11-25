@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Film, Loader2, Trash2, UploadCloud } from "lucide-react";
+import { Film, ImageIcon, Loader2, Trash2, UploadCloud } from "lucide-react";
+import { isImagePath } from "@/lib/video";
 
+const IMG_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 const EXT_TYPES: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska", avi: "video/x-msvideo" };
 
 /**
@@ -15,6 +17,8 @@ export default function VideoUploader({ value, onChange }: { value: string; onCh
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const imgRef = useRef<HTMLInputElement>(null);
+  const [imgEnabled, setImgEnabled] = useState(false);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
 
   useEffect(() => {
@@ -23,18 +27,20 @@ export default function VideoUploader({ value, onChange }: { value: string; onCh
       .then((r) => r.json())
       .then((d) => { if (live) { setEnabled(!!d.enabled); if (d.maxMb) setMaxMb(d.maxMb); } })
       .catch(() => { if (live) setEnabled(false); });
+    fetch("/api/admin/image-upload", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (live) setImgEnabled(!!d.enabled); }).catch(() => {});
     return () => { live = false; xhrRef.current?.abort(); };
   }, []);
 
-  async function pick(file: File | undefined) {
+  async function pick(file: File | undefined, isImage = false) {
     if (!file) return;
     setError("");
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
-    const contentType = file.type || EXT_TYPES[ext] || "";
-    if (file.size > maxMb * 1024 * 1024) { setError(`Video is too big. Max ${maxMb} MB.`); return; }
+    const contentType = file.type || (isImage ? IMG_TYPES[ext] : EXT_TYPES[ext]) || "";
+    const limit = isImage ? 5 : maxMb;
+    if (file.size > limit * 1024 * 1024) { setError(`${isImage ? "Picture" : "Video"} is too big. Max ${limit} MB.`); return; }
     setProgress(0);
     try {
-      const res = await fetch("/api/admin/video-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contentType, size: file.size }) });
+      const res = await fetch(isImage ? "/api/admin/image-upload" : "/api/admin/video-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contentType, size: file.size }) });
       const d = await res.json();
       if (!res.ok || !d.success) throw new Error(d.error || "Could not start upload.");
       await new Promise<void>((resolve, reject) => {
@@ -55,11 +61,13 @@ export default function VideoUploader({ value, onChange }: { value: string; onCh
       setProgress(null);
       xhrRef.current = null;
       if (inputRef.current) inputRef.current.value = "";
+      if (imgRef.current) imgRef.current.value = "";
     }
   }
 
   const uploading = progress !== null;
-  const isOwnUpload = /\/videos\/[A-Za-z0-9-]+\/\d+-[a-f0-9]+\.\w+$/.test(value || "");
+  const isOwnUpload = /\/(?:videos|images)\/[A-Za-z0-9-]+\/\d+-[a-f0-9]+\.\w+$/.test(value || "");
+  const isImg = isImagePath(value || "");
 
   return (
     <div className="space-y-3">
@@ -81,11 +89,20 @@ export default function VideoUploader({ value, onChange }: { value: string; onCh
         </>
       )}
 
+      {imgEnabled && (
+        <>
+          <input ref={imgRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => pick(e.target.files?.[0], true)} />
+          <button type="button" disabled={uploading} onClick={() => imgRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-fuchsia-500/50 bg-fuchsia-500/5 px-4 py-3 text-sm font-semibold text-white hover:bg-fuchsia-500/10 disabled:opacity-70">
+            <ImageIcon className="h-5 w-5 text-fuchsia-300" />Or upload a picture instead (PNG, JPG, WebP · Max 5MB)
+          </button>
+        </>
+      )}
+
       {value && !uploading && (
         <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 p-2.5 text-xs text-zinc-300">
-          <Film className="h-4 w-4 shrink-0 text-sky-300" />
-          <span className="min-w-0 flex-1 truncate">{isOwnUpload ? "Uploaded video attached" : value}</span>
-          <button type="button" onClick={() => onChange("")} className="shrink-0 rounded-lg p-1.5 text-red-300 hover:bg-red-500/10" aria-label="Remove video"><Trash2 className="h-4 w-4" /></button>
+          {isImg ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={value} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" /> : <Film className="h-4 w-4 shrink-0 text-sky-300" />}
+          <span className="min-w-0 flex-1 truncate">{isOwnUpload ? (isImg ? "Uploaded picture attached" : "Uploaded video attached") : value}</span>
+          <button type="button" onClick={() => onChange("")} className="shrink-0 rounded-lg p-1.5 text-red-300 hover:bg-red-500/10" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
         </div>
       )}
 
@@ -95,7 +112,7 @@ export default function VideoUploader({ value, onChange }: { value: string; onCh
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3"
-        placeholder={enabled ? "...or paste a YouTube / video link" : "https://... (YouTube or direct video link)"}
+        placeholder={enabled ? "...or paste a YouTube, video or picture link" : "https://... (YouTube, video or picture link)"}
       />
     </div>
   );

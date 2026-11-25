@@ -69,7 +69,7 @@ export async function saveStoreOptions(tenantId: string, patch: any): Promise<{ 
   if (patch?.tutorialOn !== undefined) next.tutorialOn = patch.tutorialOn === true;
   if (patch?.tutorialUrl !== undefined) {
     const u = String(patch.tutorialUrl ?? "").trim();
-    if (u && (u.length > 300 || !/^https:\/\//i.test(u) || !parseVideoSource(u))) return { ok: false, error: "Paste a full YouTube link that starts with https://" };
+    if (u && (u.length > 300 || !/^https:\/\//i.test(u) || parseVideoSource(u)?.kind !== "youtube" && parseVideoSource(u)?.kind !== "file")) return { ok: false, error: "Paste a full YouTube link that starts with https://" };
     next.tutorialUrl = u;
   }
   // Owner-only switches: a co-admin cannot change them (the owner approves launching per store).

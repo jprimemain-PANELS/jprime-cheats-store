@@ -10,6 +10,7 @@
 export type VideoSource =
   | { kind: "youtube"; id: string; embedUrl: string }
   | { kind: "file"; src: string }
+  | { kind: "image"; src: string }
   | null;
 
 const YOUTUBE_HOSTS = new Set([
@@ -22,6 +23,10 @@ const YOUTUBE_HOSTS = new Set([
 ]);
 
 const YOUTU_BE_HOSTS = new Set(["youtu.be", "www.youtu.be"]);
+
+const IMAGE_PATH = /\.(?:jpe?g|png|webp|gif|avif)$/i;
+/** A picture link (by file ending) can be used in the same box as a video link. */
+export const isImagePath = (p: string) => IMAGE_PATH.test(p.split("?")[0].split("#")[0]);
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -45,7 +50,7 @@ export function parseVideoSource(input: unknown): VideoSource {
 
   // Same-site relative file (e.g. /videos/demo.mp4). "//host/..." is NOT accepted.
   if (raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\")) {
-    return { kind: "file", src: raw };
+    return isImagePath(raw) ? { kind: "image", src: raw } : { kind: "file", src: raw };
   }
 
   let url: URL;
@@ -79,6 +84,7 @@ export function parseVideoSource(input: unknown): VideoSource {
     return { kind: "youtube", id, embedUrl: buildEmbedUrl(id, start) };
   }
 
-  // Any other http(s) URL is treated as a direct video file, exactly like before.
+  // A picture link shows as a picture. Any other http(s) URL is treated as a direct video file, exactly like before.
+  if (isImagePath(url.pathname)) return { kind: "image", src: url.toString() };
   return { kind: "file", src: url.toString() };
 }

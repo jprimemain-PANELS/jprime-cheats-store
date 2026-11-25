@@ -1097,7 +1097,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
               <section>
 
                 <h4 className="font-bold text-lg mb-4">
-                  Video
+                  Video or picture
                 </h4>
 
                 <VideoUploader value={selected.videoUrl || ""} onChange={(url) => updateSelected("videoUrl", url)} />
