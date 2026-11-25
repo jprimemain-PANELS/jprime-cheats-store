@@ -21,7 +21,7 @@ const GUIDES: Guide[] = [
       "If you do not see the upload box, paste a YouTube or direct video link in the box instead.",
     ],
     paste: ["Products tab → Add / Edit product → Video box"],
-    tip: "MP4 works best. Keep the video under 200 MB, and about 30 to 60 seconds so it opens fast for customers.",
+    tip: "MP4 works best. Keep the video under 1 GB, and about 30 to 60 seconds so it opens fast for customers.",
   },
   {
     id: "image", icon: ImageIcon, title: "2. Image link (logo, banner, login picture)",

@@ -10,7 +10,7 @@ export function ResellerJoinPopup({ role }: { role?: string }) {
   const router = useRouter();
   const brand = useBrand();
   const [open, setOpen] = useState(false);
-  const eligible = brand.isOwner && brand.options.upgradeOn && String(role ?? "").trim().toLowerCase() === "user";
+  const eligible = brand.isOwner && brand.options.upgradeOn && brand.options.joinPopup !== false && String(role ?? "").trim().toLowerCase() === "user";
 
   useEffect(() => {
     if (!eligible) return;

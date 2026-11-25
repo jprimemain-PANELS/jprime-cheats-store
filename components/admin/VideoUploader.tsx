@@ -11,7 +11,7 @@ const EXT_TYPES: Record<string, string> = { mp4: "video/mp4", webm: "video/webm"
  */
 export default function VideoUploader({ value, onChange }: { value: string; onChange: (url: string) => void }) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [maxMb, setMaxMb] = useState(200);
+  const [maxMb, setMaxMb] = useState(1024);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);

@@ -8,7 +8,7 @@ import { createHash, createHmac, randomBytes } from "crypto";
  * Env (all required to enable the feature): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL
  */
 
-export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 
 const TYPES: Record<string, string> = {
   "video/mp4": "mp4",

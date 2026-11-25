@@ -41,9 +41,34 @@ type Filter = "all" | "topups" | "purchases" | "problems" | "other" | "unpaid";
 
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** Wallet balance just BEFORE this entry (only when the entry really moved the wallet). */
+const balanceBefore = (e: { kind: string; direction: string; amount: number; balanceAfter: number | null; method: string }): number | null => {
+  if (e.balanceAfter === null) return null;
+  if (e.kind === "topup_pending" || e.kind === "upi_purchase" || e.kind === "upi_problem") return null;
+  const b = e.direction === "in" ? e.balanceAfter - e.amount : e.balanceAfter + e.amount;
+  return Math.round(b * 100) / 100;
+};
+
+/** One plain sentence for the admin. */
+const plain = (e: { kind: string; title: string; product?: string; duration?: string; amount: number; direction: string; keyStatus?: string }): string => {
+  const m = money(e.amount);
+  const item = e.product ? `${e.product}${e.duration ? ` (${e.duration})` : ""}` : "";
+  switch (e.kind) {
+    case "deposit": return `User added ${m} to the wallet.`;
+    case "admin_credit": return `Admin gave ${m} to the wallet.`;
+    case "admin_debit": return `Admin took ${m} out of the wallet.`;
+    case "refund": return `${m} came back to the wallet (refund).`;
+    case "wallet_purchase": return e.keyStatus === "released" ? `Bought ${item} for ${m}, paid from the wallet.` : `${m} was taken from the wallet for ${item}, but no key was found.`;
+    case "upi_purchase": return `Bought ${item} for ${m}, paid directly by UPI (wallet not used).`;
+    case "topup_pending": return `User tried to add ${m} by UPI, but no payment was received yet.`;
+    case "other": return e.direction === "in" ? `${m} added to the wallet.` : `${m} taken out of the wallet (no reason saved).`;
+    default: return "";
+  }
+};
+
 const when = (iso: string | null) =>
   !iso
-    ? "Time not recorded"
+    ? "Old record (time not saved)"
     : new Date(iso).toLocaleString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -143,7 +168,7 @@ export default function UserLedger({
   const byDay = useMemo(() => {
     const groups: { day: string; items: Entry[] }[] = [];
     for (const e of visible.slice(0, limit)) {
-      const day = e.at ? new Date(e.at).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "Date not recorded";
+      const day = e.at ? new Date(e.at).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "Older records (time was not saved)";
       const g = groups[groups.length - 1];
       if (g && g.day === day) g.items.push(e); else groups.push({ day, items: [e] });
     }
@@ -169,7 +194,7 @@ export default function UserLedger({
   }
 
   function downloadCsv() {
-    const header = ["Date (IST)", "Type", "Product", "Duration", "Paid by", "Amount", "Direction", "Balance after", "Status", "Key", "Order ID"];
+    const header = ["Date (IST)", "Type", "Product", "Duration", "Paid by", "Amount", "Direction", "Balance before", "Balance after", "Status", "Key", "Order ID"];
     const lines = visible.map((e) =>
       [
         when(e.at),
@@ -179,6 +204,7 @@ export default function UserLedger({
         e.method,
         e.amount.toFixed(2),
         e.direction === "in" ? "IN" : "OUT",
+        balanceBefore(e) === null ? "" : balanceBefore(e)!.toFixed(2),
         e.balanceAfter === null ? "" : e.balanceAfter.toFixed(2),
         e.statusText || "",
         e.keyText || "",
@@ -264,6 +290,14 @@ export default function UserLedger({
             {summary.refunds > 0 && chip("Refunded", money(summary.refunds), "border-teal-500/30 bg-teal-500/10 text-teal-300")}
             {summary.problems > 0 && chip("Problems", String(summary.problems), "border-rose-500/40 bg-rose-500/10 text-rose-300")}
             {(summary.pendingTopups ?? 0) > 0 && chip("Not credited", String(summary.pendingTopups), "border-amber-500/30 bg-amber-500/10 text-amber-300")}
+          </div>
+        )}
+
+        {summary && (
+          <div className="mx-4 sm:mx-5 mb-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-3 text-[11px] leading-relaxed text-slate-300">
+            <p className="font-bold text-white text-xs mb-1">How to read this ledger</p>
+            <p>Money IN = top-ups {money(summary.walletTopups)} + admin added {money(summary.adminCredits)} + refunds {money(summary.refunds)}. Money OUT = spent from wallet {money(summary.spentFromWallet)}.</p>
+            <p className="mt-1">Each line on the right shows the wallet <b>before → after</b> that line. Lines marked "time was not saved" are old records and cannot be placed by date: follow the before → after numbers to see the order.</p>
           </div>
         )}
 
@@ -366,6 +400,7 @@ export default function UserLedger({
                       {e.product ? ` — ${e.product}` : ""}
                       {e.duration ? ` (${e.duration})` : ""}
                     </p>
+                    <p className="text-[11px] text-slate-300 mt-0.5">{plain(e)}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       {when(e.at)}
                       {e.statusText && (
@@ -417,7 +452,7 @@ export default function UserLedger({
                     </p>
                     <p className="text-[10px] text-slate-500 tabular-nums flex items-center justify-end gap-1">
                       <Wallet className="h-3 w-3" />
-                      {e.balanceAfter === null ? "—" : money(e.balanceAfter)}
+                      {e.balanceAfter === null ? "—" : balanceBefore(e) === null ? money(e.balanceAfter) : `${money(balanceBefore(e)!)} → ${money(e.balanceAfter)}`}
                     </p>
                   </div>
                 </div>

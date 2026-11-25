@@ -19,7 +19,7 @@ describe("r2 video upload", () => {
     expect(videoExtFor("VIDEO/QUICKTIME")).toBe("mov");
     expect(videoExtFor("text/html")).toBeNull();
     expect(videoExtFor("image/svg+xml")).toBeNull();
-    expect(MAX_VIDEO_BYTES).toBe(200 * 1024 * 1024);
+    expect(MAX_VIDEO_BYTES).toBe(1024 * 1024 * 1024);
   });
 
   it("keys stay inside the tenant folder", () => {

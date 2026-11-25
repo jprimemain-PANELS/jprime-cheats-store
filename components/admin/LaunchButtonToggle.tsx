@@ -5,13 +5,14 @@ import { Loader2, Rocket } from "lucide-react";
 
 /** ON/OFF for the "Launch Your Own Website" button that resellers see. Saves instantly. */
 export default function LaunchButtonToggle() {
+  const [owner, setOwner] = useState(false);
   const [shown, setShown] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     (async () => {
-      try { const j = await (await fetch("/api/admin/store-options", { cache: "no-store" })).json(); if (j.success) setShown(j.options?.launchHidden !== true); } catch {}
+      try { const j = await (await fetch("/api/admin/store-options", { cache: "no-store" })).json(); if (j.success) { setOwner(j.isOwner === true); setShown(j.options?.launchHidden !== true); } } catch {}
     })();
   }, []);
 
@@ -26,7 +27,7 @@ export default function LaunchButtonToggle() {
     setBusy(false);
   }
 
-  if (shown === null) return null;
+  if (shown === null || !owner) return null;  // owner's own Branding tab only
   return (
     <div className={`rounded-2xl border p-4 ${shown ? "border-emerald-500/40 bg-emerald-500/10" : "border-amber-500/40 bg-amber-500/10"}`}>
       <div className="flex items-center gap-3">
