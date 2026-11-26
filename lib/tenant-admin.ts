@@ -150,8 +150,8 @@ export async function ownerOverview() {
 type Actor = { id: string | number | null; username: string };
 const actorArgs = (a: Actor) => ({ p_actor_id: String(a.id ?? ""), p_actor_name: a.username });
 
-export async function approveApplication(id: string, actor: Actor) {
-  const root = platformRootDomain();
+export async function approveApplication(id: string, actor: Actor, rootOverride?: string | null) {
+  const root = rootOverride || platformRootDomain();
   const { data, error } = await supabaseAdmin.rpc("jprime_approve_tenant_application", { p_app_id: id, ...actorArgs(actor), p_root_domain: root });
   clearTenantCache();
   if (error) return { ok: false as const, reason: "failed" };

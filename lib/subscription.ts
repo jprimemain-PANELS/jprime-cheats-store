@@ -141,7 +141,9 @@ export type LaunchOptions = {
 };
 
 export async function launchOptions(sellerTenantId: string = OWNER_TENANT_ID): Promise<LaunchOptions> {
-  const root = platformRootDomain();
+  // a co-admin with its own domain: its resellers get name.thatdomain
+  const own = sellerTenantId !== OWNER_TENANT_ID ? (await getStoreOptions(sellerTenantId)).subRoot : "";
+  const root = own || platformRootDomain();
   const { plans, trialDays } = await plansFor(sellerTenantId);
   const sub = await supabaseAdmin.from("tenants").select("plan_expires_at").limit(1);
   const dom = await supabaseAdmin.from("tenants").select("custom_domain_allowed").limit(1);
@@ -202,7 +204,7 @@ export async function launchStore(
   if (app.error || !appId) return { ok: false, error: "Could not create your store. Please try again.", status: 500 };
 
   const actor = { id: "self-service", username: applicant.username };
-  const made: any = await approveApplication(appId, actor);
+  const made: any = await approveApplication(appId, actor, parentId && opts.root !== platformRootDomain() ? opts.root : null);
   if (!made?.ok || !made.tenant_id) return { ok: false, error: made?.reason === "slug_taken" ? "That name was just taken. Pick another." : "Could not create your store. Please try again.", status: 409 };
 
   if (parentId) {
@@ -235,12 +237,12 @@ export type SubStore = { id: string; brandName: string; slug: string; host: stri
 
 /** Stores launched by resellers of THIS store. Only ever the verified current store's own children. */
 export async function listSubStores(parentId: string): Promise<SubStore[]> {
+  const root = (await getStoreOptions(parentId)).subRoot || platformRootDomain();
   const r = await supabaseAdmin.from("tenants").select("id, brand_name, slug, status, plan_expires_at, payer_username, created_at, banned").eq("parent_tenant_id", parentId).order("created_at", { ascending: false }).limit(200);
   if (r.error) return [];
   return ((r.data as any[]) ?? []).map((t) => {
     const exp = t.plan_expires_at ? new Date(t.plan_expires_at).getTime() : null;
     const ms = exp === null ? null : exp - Date.now();
-    const root = platformRootDomain();
     return {
       id: String(t.id), brandName: String(t.brand_name ?? ""), slug: String(t.slug ?? ""), host: root ? `${t.slug}.${root}` : null,
       status: t.banned === true ? "banned" : ms !== null && ms < 0 ? "expired" : String(t.status ?? ""),

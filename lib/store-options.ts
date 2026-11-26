@@ -17,6 +17,7 @@ export type StoreOptions = {
   launchMode: LaunchMode;   // OWNER decides who gets the plan money: "main" = the main website, "own" = this co-admin's own website
   launchHidden: boolean;    // store admin switch: hide the "Launch your own website" button (temporary on/off)
   joinPopup: boolean;       // OWNER switch: the "Join the Reseller" pop-up after login (main store)
+  subRoot: string;          // OWNER: this co-admin's own domain for the websites its resellers launch (e.g. vipdealer.store). "" = the platform domain
   design: DesignId;         // OWNER picks the whole-page store design ("classic" = the original look)
 };
 export type LaunchMode = "main" | "own";
@@ -25,7 +26,13 @@ export const DEFAULT_UPGRADE_PRICE = 99;
 
 export function defaultOptions(tenantId: string): StoreOptions {
   // Owner keeps today's behaviour (box visible); co-admin stores start with it off until they add a link.
-  return { tutorialOn: tenantId === OWNER_TENANT_ID, tutorialUrl: "", upgradeOn: false, upgradePrice: DEFAULT_UPGRADE_PRICE, resellerLaunch: false, launchMode: "main", launchHidden: false, joinPopup: true, design: "classic" };
+  return { tutorialOn: tenantId === OWNER_TENANT_ID, tutorialUrl: "", upgradeOn: false, upgradePrice: DEFAULT_UPGRADE_PRICE, resellerLaunch: false, launchMode: "main", launchHidden: false, joinPopup: true, subRoot: "", design: "classic" };
+}
+
+/** A plain domain like "vipdealer.store" (no http, no path, no wildcard), else "". */
+export function cleanRoot(v: unknown): string {
+  const d = String(v ?? "").trim().toLowerCase().replace(/^\*\./, "").replace(/^\.+|\.+$/g, "");
+  return /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,}$/.test(d) ? d : "";
 }
 
 function clean(raw: any, tenantId: string): StoreOptions {
@@ -41,6 +48,7 @@ function clean(raw: any, tenantId: string): StoreOptions {
     launchMode: o.launchMode === "own" ? "own" : "main",
     launchHidden: o.launchHidden === true,
     joinPopup: o.joinPopup !== false,
+    subRoot: cleanRoot(o.subRoot),
     design: cleanDesign(o.design),
   };
 }
@@ -122,6 +130,18 @@ export async function setResellerLaunch(tenantId: string, allowed: boolean, mode
   return w.error ? { ok: false as const, reason: "Could not save." } : { ok: true as const };
 }
 
+/** OWNER ONLY (route enforces): the domain a co-admin's resellers get their websites on (name.thatdomain). "" = back to the platform domain. */
+export async function setSubRoot(tenantId: string, domain: unknown) {
+  if (!isUuid(tenantId) || tenantId === OWNER_TENANT_ID) return { ok: false as const, reason: "Invalid store." };
+  const raw = String(domain ?? "").trim();
+  const d = cleanRoot(raw);
+  if (raw && !d) return { ok: false as const, reason: "Type only the domain, like vipdealer.store" };
+  const cur = await getStoreOptions(tenantId);
+  const w = await writeSetting(tenantId, OPTIONS_KEY, { ...cur, subRoot: d });
+  clearOptionsCache(tenantId);
+  return w.error ? { ok: false as const, reason: "Could not save." } : { ok: true as const, subRoot: d };
+}
+
 /** OWNER ONLY (route enforces): choose a store's page design. Works for any store, including the main one. */
 export async function setStoreDesign(tenantId: string, design: unknown) {
   if (!isUuid(tenantId)) return { ok: false as const, reason: "Invalid store." };
@@ -133,14 +153,14 @@ export async function setStoreDesign(tenantId: string, design: unknown) {
 }
 
 /** For the owner's store cards: one query for every store. */
-export async function resellerLaunchMap(ids: string[]): Promise<Record<string, { on: boolean; mode: LaunchMode; design: DesignId }>> {
-  const out: Record<string, { on: boolean; mode: LaunchMode; design: DesignId }> = {};
+export async function resellerLaunchMap(ids: string[]): Promise<Record<string, { on: boolean; mode: LaunchMode; design: DesignId; subRoot: string }>> {
+  const out: Record<string, { on: boolean; mode: LaunchMode; design: DesignId; subRoot: string }> = {};
   const valid = ids.filter((i) => isUuid(i) && i !== OWNER_TENANT_ID);
   if (!valid.length) return out;
   const r = await supabaseAdmin.from("app_settings").select("key, value").in("key", valid.map((i) => settingKey(i, OPTIONS_KEY)));
   for (const row of ((r.data as any[]) ?? [])) {
     const id = String(row.key).split(":")[1];
-    out[id] = { on: row.value?.resellerLaunch === true, mode: row.value?.launchMode === "own" ? "own" : "main", design: cleanDesign(row.value?.design) };
+    out[id] = { on: row.value?.resellerLaunch === true, mode: row.value?.launchMode === "own" ? "own" : "main", design: cleanDesign(row.value?.design), subRoot: cleanRoot(row.value?.subRoot) };
   }
   return out;
 }

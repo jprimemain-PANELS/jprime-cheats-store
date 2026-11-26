@@ -10,7 +10,7 @@ type Store = {
   telegram: string | null; createdAt: string; domains: { host: string; verified: boolean }[];
   customers: number; resellers: number; products: number; orders: number; walletTotal: number;
   lastPurchaseAt: string | null; paymentStatus: string; planExpiresAt?: string | null; payer?: string | null;
-  banned?: boolean; resellerLaunch?: boolean; launchMode?: "main" | "own"; design?: string;
+  banned?: boolean; resellerLaunch?: boolean; launchMode?: "main" | "own"; design?: string; subRoot?: string;
 };
 type App = {
   id: string; brandName: string; slug: string; telegram: string | null; inventoryMode: string;
@@ -35,6 +35,7 @@ export default function CoAdminManager() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [launchFor, setLaunchFor] = useState<Store | null>(null);
+  const [rootInput, setRootInput] = useState("");
   const [mainDesign, setMainDesign] = useState("classic");
   const [form, setForm] = useState({ brandName: "", slug: "", telegram: "", inventoryMode: "own_api", username: "", password: "", phone: "", email: "" });
 
@@ -199,7 +200,7 @@ export default function CoAdminManager() {
                         if (s.banned) { if (window.confirm(`Unban "${s.brandName}"? Its website works again.`)) act({ action: "unban", id: s.id }, s.id); }
                         else if (window.confirm(`BAN "${s.brandName}"? Visitors will only see "This website is banned by the admin". Data is kept.`)) act({ action: "ban", id: s.id }, s.id);
                       }} className={`px-3 py-1.5 rounded-lg border cursor-pointer disabled:opacity-50 ${s.banned ? "border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10" : "border-rose-500/40 text-rose-300 hover:bg-rose-500/10"}`}>{s.banned ? "Unban" : "Ban"}</button>
-                      <button disabled={!!busy} onClick={() => setLaunchFor(s)} className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer disabled:opacity-50" title="Let this store's resellers see Launch your website">
+                      <button disabled={!!busy} onClick={() => { setLaunchFor(s); setRootInput(s.subRoot || ""); }} className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer disabled:opacity-50" title="Let this store's resellers see Launch your website">
                         Co-admin reseller can launch website: {s.resellerLaunch ? (s.launchMode === "own" ? "ON (their own web)" : "ON (main web)") : "OFF"}
                       </button>
                       <button disabled={!!busy} onClick={() => { const u = window.prompt("Reseller username on the MAIN store whose wallet pays for this store:", s.payer || ""); if (u) act({ action: "set_payer", id: s.id, username: u }, s.id); }} className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer disabled:opacity-50">Set wallet user</button>
@@ -258,6 +259,14 @@ export default function CoAdminManager() {
               <p className="text-sm font-semibold text-white">2. The co-admin's own website {launchFor.resellerLaunch && launchFor.launchMode === "own" ? "(current)" : ""}</p>
               <p className="text-[11px] text-slate-400 mt-1">The reseller pays the co-admin from their wallet on the co-admin's website. The co-admin's admin page then shows a "Sub-stores" page to set their own prices and free trial and to see every sub-co-admin.</p>
             </button>
+            <div className="rounded-xl border border-slate-700 p-3 space-y-2">
+              <p className="text-sm font-semibold text-white">Domain for their resellers' websites (option 2 only)</p>
+              <p className="text-[11px] text-slate-400">Type the co-admin's own domain, like <b>vipdealer.store</b>. New reseller websites then open as <b>name.vipdealer.store</b>. Leave empty to use {rootDomain || "the platform domain"}. Set up the domain's DNS and Vercel first (see the guide).</p>
+              <div className="flex gap-2">
+                <input value={rootInput} onChange={(e) => setRootInput(e.target.value)} placeholder="vipdealer.store" className={field} />
+                <button disabled={!!busy} onClick={async () => { await act({ action: "sub_root", id: launchFor.id, domain: rootInput }, launchFor.id); }} className="shrink-0 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 text-xs font-semibold text-white cursor-pointer disabled:opacity-50">Save</button>
+              </div>
+            </div>
             {launchFor.resellerLaunch && (
               <button disabled={!!busy} onClick={async () => { if (await act({ action: "reseller_launch", id: launchFor.id, allowed: false }, launchFor.id)) setLaunchFor(null); }} className="w-full rounded-xl border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 p-2.5 text-xs font-semibold cursor-pointer disabled:opacity-50">Turn OFF (resellers cannot launch)</button>
             )}
