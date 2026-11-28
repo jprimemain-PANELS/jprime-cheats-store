@@ -4,7 +4,9 @@ import { allProducts } from "@/lib/products";
 import { resolveCatalogSupplier, inferSupplier, deliveryModeForTier } from "@/lib/delivery";
 
 /** Where an OWNER tier gets its keys: one of the two sellers, or the owner's local key stock. */
-function sourceOf(tier: any, data: any): "SELLER1" | "SELLER2" | "SELLER3" | "LOCAL" | null {
+/** A sub-store buys from its co-admin store: if that tier is itself "JPRIME API stock", the co-admin store supplies it from its own source (chain). */
+function sourceOf(tier: any, data: any, chain = false): "SELLER1" | "SELLER2" | "SELLER3" | "LOCAL" | "JPRIME" | null {
+  if (chain && String(tier?.supplier ?? "").toUpperCase().replace(/[\s_-]+/g, "") === "JPRIME" && String(tier?.jprimeProductId ?? "").trim()) return "JPRIME";
   if (deliveryModeForTier(tier, data?.fulfillmentType) === "LOCAL") {
     const r = resolveCatalogSupplier(tier);
     if (r.ok && r.supplier !== "LOCAL") return r.supplier === "SELLER1" || r.supplier === "SELLER2" || r.supplier === "SELLER3" ? r.supplier : null;
@@ -163,7 +165,7 @@ export async function ownerDecide(id: string, decision: unknown, assignedSeller:
   } else if (d === "in_development") { patch.status = "in_development"; patch.assigned_seller = null; }
   else { patch.status = "rejected"; patch.assigned_seller = null; }
   const r = await supabaseAdmin.from("tenant_api_connections").update(patch).eq("id", id).select("tenant_id").maybeSingle();
-  if (r.error) return { ok: false as const, error: /uidx|unique|duplicate/i.test(r.error.message ?? "") ? "That store already has this seller approved." : "Could not save." };
+  if (r.error) return { ok: false as const, error: /uidx|unique|duplicate/i.test(r.error.message ?? "") ? "That store already has this seller approved." : /check constraint|assigned_seller|23514/i.test(`${r.error.message ?? ""} ${(r.error as any).code ?? ""}`) ? "The database does not accept this seller yet. In Supabase > SQL Editor run supabase/tenant/008_SELLER3.sql once, then press Approve again." : "Could not save." };
   if (!r.data) return { ok: false as const, error: "Not found." };
   await supabaseAdmin.from("audit_log").insert({ tenant_id: (r.data as any).tenant_id, actor_user_id: String(actor.id ?? ""), actor_username: actor.username, action: `api.${d}`, target: `${id}${isSellerId(assignedSeller) ? ` ${assignedSeller}` : ""}` });
   return { ok: true as const };
@@ -200,17 +202,37 @@ export async function jprimeAccess(tenantId: string): Promise<{ allowed: boolean
 
 const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? n : 0; };
 
+/**
+ * Which store supplies the stock for "API stock" sales: the PARENT co-admin store for a sub-store (a reseller's website),
+ * otherwise the platform owner. A sub-store therefore can never use the owner's products, wallet or keys.
+ */
+const srcCache = new Map<string, { at: number; v: string }>();
+export async function stockSourceOf(tenantId: string): Promise<string> {
+  if (!tenantId || tenantId === OWNER_TENANT_ID) return OWNER_TENANT_ID;
+  const hit = process.env.VITEST ? undefined : srcCache.get(tenantId);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  let v = OWNER_TENANT_ID;
+  try {
+    const r = await supabaseAdmin.from("tenants").select("parent_tenant_id").eq("id", tenantId).maybeSingle();
+    const p = (r.data as any)?.parent_tenant_id;
+    if (!r.error && p) v = String(p);
+  } catch { /* no parent column yet: owner source, exactly as before */ }
+  if (!process.env.VITEST) srcCache.set(tenantId, { at: Date.now(), v });
+  return v;
+}
+
 /** One owner tier by (product id, duration): cost = the owner's reseller price. */
-type OwnerProduct = { productId: string; name: string; category: string; data: any };
+type OwnerProduct = { productId: string; name: string; category: string; data: any; chain: boolean };
 
 /**
  * ALL of the owner's products: the saved catalogue plus the built-in products that were never imported,
  * with the owner's current price overrides (product_prices) applied, so the cost is the price the owner really uses.
  */
-async function ownerProducts(): Promise<OwnerProduct[]> {
+async function ownerProducts(sourceId: string = OWNER_TENANT_ID): Promise<OwnerProduct[]> {
+  const chain = sourceId !== OWNER_TENANT_ID;
   const [cat, ov] = await Promise.all([
-    tdb(OWNER_TENANT_ID).from("products_catalog").select("product_id, name, data"),
-    tdb(OWNER_TENANT_ID).from("product_prices").select("product_name, duration, price_inr, reseller_price").limit(5000),
+    tdb(sourceId).from("products_catalog").select("product_id, name, data"),
+    tdb(sourceId).from("product_prices").select("product_name, duration, price_inr, reseller_price").limit(5000),
   ]);
   if (cat.error) return [];
   const over = new Map<string, { retail: number | null; reseller: number | null }>();
@@ -226,13 +248,13 @@ async function ownerProducts(): Promise<OwnerProduct[]> {
     const data = row.data && typeof row.data === "object" ? row.data : {};
     const name = String(row.name ?? data.name ?? row.product_id).trim();
     seen.add(name);
-    list.push({ productId: String(row.product_id), name, category: String(data.category ?? "mobile"), data });
+    list.push({ productId: String(row.product_id), name, category: String(data.category ?? "mobile"), data, chain });
   }
-  for (const p of list.length ? [] : allProducts) {
+  for (const p of list.length || chain ? [] : allProducts) {
     const name = String(p.name).trim();
     if (seen.has(name)) continue;
     list.push({
-      productId: String(p.id), name, category: String(p.category),
+      productId: String(p.id), name, category: String(p.category), chain,
       data: {
         status: p.status, fulfillmentType: p.fulfillmentType,
         prices: (p.prices ?? []).map((t: any) => ({
@@ -260,12 +282,12 @@ async function ownerProducts(): Promise<OwnerProduct[]> {
 export type PayerPricing = { reseller: boolean; overrides: Map<string, number> };
 const DEFAULT_PRICING: PayerPricing = { reseller: true, overrides: new Map() };
 
-export async function payerPricing(payer: string | null | undefined): Promise<PayerPricing> {
+export async function payerPricing(payer: string | null | undefined, sourceId: string = OWNER_TENANT_ID): Promise<PayerPricing> {
   const u = String(payer ?? "").trim();
   if (!u) return DEFAULT_PRICING;
   const [usr, ov] = await Promise.all([
-    tdb(OWNER_TENANT_ID).from("users").select("role").eq("username", u).maybeSingle(),
-    tdb(OWNER_TENANT_ID).from("reseller_price_overrides").select("product_name, duration, reseller_price").eq("username", u),
+    tdb(sourceId).from("users").select("role").eq("username", u).maybeSingle(),
+    tdb(sourceId).from("reseller_price_overrides").select("product_name, duration, reseller_price").eq("username", u),
   ]);
   const role = String((usr.data as any)?.role ?? "user").trim().toLowerCase();
   const overrides = new Map<string, number>();
@@ -285,32 +307,32 @@ function costFor(productName: string, t: any, pr: PayerPricing): number {
 function tiersOf(p: OwnerProduct, pr: PayerPricing = DEFAULT_PRICING) {
   const tiers: { duration: string; cost: number; price: number }[] = [];
   for (const t of Array.isArray(p.data.prices) ? p.data.prices : []) {
-    const s = sourceOf(t, p.data);
+    const s = sourceOf(t, p.data, p.chain);
     const cost = costFor(p.name, t, pr);
     if (s && cost > 0 && String(t?.duration ?? "").trim()) tiers.push({ duration: String(t.duration).trim(), cost, price: num(t?.priceINR) || cost });
   }
   return tiers;
 }
 
-export async function jprimeSource(productId: unknown, duration: unknown, payer?: string | null) {
+export async function jprimeSource(productId: unknown, duration: unknown, payer?: string | null, sourceId: string = OWNER_TENANT_ID) {
   const pid = String(productId ?? "").trim(); const dur = String(duration ?? "").trim();
   if (!pid || !dur) return { ok: false as const };
-  const row = (await ownerProducts()).find((p) => p.productId === pid);
+  const row = (await ownerProducts(sourceId)).find((p) => p.productId === pid);
   // Owner maintenance does NOT stop a co-admin's JPRIME delivery: the co-admin controls their own product status.
   if (!row) return { ok: false as const };
   const tier = (Array.isArray(row.data.prices) ? row.data.prices : []).find((t: any) => String(t?.duration ?? "").trim() === dur);
   if (!tier) return { ok: false as const };
-  const sup = sourceOf(tier, row.data);
+  const sup = sourceOf(tier, row.data, row.chain);
   if (!sup) return { ok: false as const };
-  const cost = costFor(row.name, tier, await payerPricing(payer));
+  const cost = costFor(row.name, tier, await payerPricing(payer, sourceId));
   if (!(cost > 0)) return { ok: false as const };
   return { ok: true as const, cost, supplier: sup, tier: { ...tier, supplier: sup }, productName: row.name, productId: pid, duration: dur };
 }
 
 /** "productId|duration" pairs the owner still sells through JPRIME (used to hide co-admin copies of deleted owner products). */
-export async function jprimeLiveSources(): Promise<Set<string>> {
+export async function jprimeLiveSources(sourceId: string = OWNER_TENANT_ID): Promise<Set<string>> {
   const live = new Set<string>();
-  for (const p of await ownerProducts()) {
+  for (const p of await ownerProducts(sourceId)) {
     for (const t of tiersOf(p)) live.add(`${p.productId}|${t.duration}`);
   }
   return live;
@@ -332,10 +354,10 @@ export async function jprimeHidden() {
 }
 
 /** What a co-admin may pick: names, durations and THEIR cost. Never supplier ids. */
-export async function jprimeCatalog(payer?: string | null) {
+export async function jprimeCatalog(payer?: string | null, sourceId: string = OWNER_TENANT_ID) {
   const out: any[] = [];
-  const pr = await payerPricing(payer);
-  for (const p of await ownerProducts()) {
+  const pr = await payerPricing(payer, sourceId);
+  for (const p of await ownerProducts(sourceId)) {
     const tiers = tiersOf(p, pr);
     if (tiers.length) out.push({ productId: p.productId, name: p.name, category: p.category, tiers });
   }
@@ -351,6 +373,8 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
   let access: { allowed: boolean; payer: string | null } | null = null;
   let sellers: Awaited<ReturnType<typeof approvedSellers>> | null = null;
   let jprimeSourceId = "";
+  const source = await stockSourceOf(tenantId);
+  const isSub = source !== OWNER_TENANT_ID;
 
   for (const t of tiers) {
     if (!t) continue;
@@ -362,8 +386,8 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
     }
     if (sup === "JPRIME") {
       access ??= await jprimeAccess(tenantId);
-      if (!access.allowed) return { ok: false, error: "JPRIME API stock is not enabled for your store. Ask the platform owner." };
-      const src = await jprimeSource(t.jprimeProductId, t.jprimeDuration);
+      if (!access.allowed) return { ok: false, error: isSub ? "Your co-admin stock is not enabled for your store yet. Ask your co-admin." : "JPRIME API stock is not enabled for your store. Ask the platform owner." };
+      const src = await jprimeSource(t.jprimeProductId, t.jprimeDuration, undefined, source);
       if (!src.ok) return { ok: false, error: `"${t.duration}": the chosen JPRIME product or duration is not available.` };
       if (jprimeSourceId && jprimeSourceId !== src.productId) return { ok: false, error: "One product can use only one JPRIME product. Create another product for a different one." };
       jprimeSourceId = src.productId;
@@ -371,6 +395,8 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
       for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "sellerDuration"]) delete t[k];
       continue;
     }
+    // A reseller website sells only its co-admin's stock and API (own sellers can be added later by the co-admin).
+    if (isSub) return { ok: false, error: "Your website sells your co-admin's stock only. Choose the co-admin stock or Local Stock." };
     // SELLER1 / SELLER2 with the store's own key: only a seller it was approved for
     sellers ??= await approvedSellers(tenantId);
     if (!sellers.some((x) => x.seller === sup)) return { ok: false, error: `You are not approved for ${SELLERS[sup as SellerId].name}. Request it on the API SYSTEM page.` };
@@ -385,8 +411,8 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
     const feats: any[] = Array.isArray(product.features) ? product.features : [];
     const needFeatures = !feats.some((f) => String(f ?? "").trim());
     if (needVideo || needFeatures) {
-      const o = await tdb(OWNER_TENANT_ID).from("products_catalog").select("data").eq("product_id", jprimeSourceId).maybeSingle();
-      const od: any = (o.data as any)?.data ?? (allProducts.find((x) => x.id === jprimeSourceId) as any);
+      const o = await tdb(source).from("products_catalog").select("data").eq("product_id", jprimeSourceId).maybeSingle();
+      const od: any = (o.data as any)?.data ?? (isSub ? undefined : (allProducts.find((x) => x.id === jprimeSourceId) as any));
       if (od && typeof od === "object") {
         if (needVideo && typeof od.videoUrl === "string") product.videoUrl = od.videoUrl;
         if (needFeatures && Array.isArray(od.features)) product.features = od.features.filter((f: any) => typeof f === "string");

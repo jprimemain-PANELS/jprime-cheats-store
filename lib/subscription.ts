@@ -1,9 +1,10 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { OWNER_TENANT_ID, clearTenantCache, type Tenant } from "@/lib/tenant";
-import { checkSlug, platformRootDomain, slugProblem, submitApplication, approveApplication, setStoreStatus } from "@/lib/tenant-admin";
+import { DEFAULT_THEME } from "@/lib/theme";
+import { LOOK_KEYS, getTheme, clearThemeCache, checkSlug, platformRootDomain, slugProblem, submitApplication, approveApplication, setStoreStatus } from "@/lib/tenant-admin";
 import { verifyPassword } from "@/lib/auth";
 import { parseCustomDomain, requestCustomDomain, domainState } from "@/lib/domains";
-import { getStoreOptions } from "@/lib/store-options";
+import { getStoreOptions, setStoreDesign } from "@/lib/store-options";
 import { DEFAULT_PLAN_PRICES, getPlanConfig, planViews, type PlanConfig } from "@/lib/plan-settings";
 
 /**
@@ -214,7 +215,15 @@ export async function launchStore(
       return { ok: false, error: "Sub-stores are not switched on yet. Contact the platform owner.", status: 503 };
     }
   }
-  const trial = await supabaseAdmin.rpc("jprime_tenant_start_trial", { p_tenant: made.tenant_id, p_payer: payer, p_days: opts.trialDays });
+  if (parentId) await inheritPrivateLook(parentId, made.tenant_id);
+  // Free trial OFF (0 days): the store starts already expired with its payer set, so it must pay a plan first.
+  const trial: { error: any; data: any } = opts.trialDays > 0
+    ? await supabaseAdmin.rpc("jprime_tenant_start_trial", { p_tenant: made.tenant_id, p_payer: payer, p_days: opts.trialDays })
+    : await (async () => {
+        const nowIso = new Date().toISOString();
+        const u = await supabaseAdmin.from("tenants").update({ payer_username: payer, plan_expires_at: nowIso }).eq("id", made.tenant_id).eq("kind", "coadmin");
+        return { error: u.error, data: { ok: !u.error, expires_at: nowIso } };
+      })();
   if (trial.error || !(trial.data as any)?.ok) {
     await setStoreStatus(made.tenant_id, "suspended", "self-service launch: trial setup failed", actor);
     return { ok: false, error: "Your store was created but could not be switched on. Contact support.", status: 500 };
@@ -229,6 +238,20 @@ export async function launchStore(
     custom = r.ok ? (await domainState(made.tenant_id)).custom : { error: r.error };
   }
   return { ok: true, url: `https://${made.host}`, expiresAt: String((trial.data as any).expires_at), custom };
+}
+
+/** A sub-store starts with the SAME design and colours as the co-admin store it was launched from (logo, name and texts stay its own); it can still change them in its Branding tab. */
+async function inheritPrivateLook(parentId: string, childId: string) {
+  try {
+    const parent = await getStoreOptions(parentId);
+    await setStoreDesign(childId, parent.design);
+    const pt = await getTheme(parentId);
+    if (!pt) return;
+    const cur: any = (await getTheme(childId)) ?? { ...DEFAULT_THEME };
+    for (const k of LOOK_KEYS) cur[k] = (pt as any)[k];
+    await supabaseAdmin.from("tenant_settings").upsert({ tenant_id: childId, theme: cur, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+    clearThemeCache(childId);
+  } catch { /* the store is created either way */ }
 }
 
 /* ------------------------------ sub-stores (own-web co-admins) ------------------------------ */

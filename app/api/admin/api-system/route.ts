@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import {
   SELLERS, approvedSellers, createConnection, deleteConnection, jprimeAccess, jprimeCatalog, jprimeHidden, listConnections,
-  ownerDecide, ownerListConnections, updateConnectionKeys,
+  ownerDecide, ownerListConnections, stockSourceOf, updateConnectionKeys,
 } from "@/lib/api-system";
 import { guildCostPerGroup } from "@/lib/store-guild";
 import { subscriptionState } from "@/lib/subscription";
@@ -38,19 +38,23 @@ export async function GET(request: NextRequest) {
   }
 
   const access = await jprimeAccess(auth.tenant.id);
+  const source = await stockSourceOf(auth.tenant.id);
+  const subStore = source !== OWNER_TENANT_ID;
+  const stockName = subStore ? ((await subscriptionState(auth.tenant.id)).parentName || "your co-admin") : "JPRIME";
   if (request.nextUrl.searchParams.get("for") === "products") {
     return NextResponse.json({
       success: true, jprimeAllowed: access.allowed,
       sellers: await approvedSellers(auth.tenant.id),
-      catalog: access.allowed ? await jprimeCatalog(access.payer) : [],
-      guildCost: access.allowed ? await guildCostPerGroup(access.payer) : 0,
+      catalog: access.allowed ? await jprimeCatalog(access.payer, source) : [],
+      guildCost: access.allowed && !subStore ? await guildCostPerGroup(access.payer) : 0,
+      subStore, stockName,
     }, { headers: NO_STORE });
   }
   const [conns, sub] = await Promise.all([listConnections(auth.tenant.id), subscriptionState(auth.tenant.id)]);
   return NextResponse.json({
     success: true, owner: false, available: conns.available, connections: conns.items,
     sellers: Object.entries(SELLERS).map(([id, s]) => ({ id, name: s.name })),
-    jprime: { allowed: access.allowed, sharedStockOn: auth.tenant.sharedStockAllowed, walletLinked: !!access.payer, walletBalance: sub.walletBalance },
+    jprime: { subStore, stockName, allowed: access.allowed, sharedStockOn: auth.tenant.sharedStockAllowed, walletLinked: !!access.payer, walletBalance: sub.walletBalance },
   }, { headers: NO_STORE });
 }
 

@@ -116,12 +116,12 @@ function StoreView({ d, reload }: { d: any; reload: () => void }) {
 
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-white">JPRIME API stock</p>
+          <p className="text-sm font-semibold text-white">{j.stockName || "JPRIME"} API stock</p>
           <span className={`text-[10px] px-2 py-0.5 rounded-full border ${j.allowed ? "border-emerald-500/30 text-emerald-300" : "border-slate-600 text-slate-400"}`}>{j.allowed ? "On" : "Not enabled"}</span>
         </div>
-        <p className="text-xs text-slate-400">Sell the platform's ready API products. Choose <b>JPRIME API stock</b> when you add a product. The platform price is taken from your wallet balance for each sale. If your balance is low, your customers see "out of stock". The product ID cannot be changed.</p>
+        <p className="text-xs text-slate-400">{j.subStore ? <>Sell the ready products of <b>{j.stockName}</b>. Choose <b>{j.stockName} API stock</b> when you add a product. The price is taken from your wallet balance on {j.stockName}'s website for each sale.</> : <>Sell the platform's ready API products. Choose <b>JPRIME API stock</b> when you add a product. The platform price is taken from your wallet balance for each sale.</>} If your balance is low, your customers see "out of stock". The product ID cannot be changed.</p>
         <p className="flex items-center gap-1.5 text-xs text-slate-300"><Wallet className="h-3.5 w-3.5" />Your wallet balance: <b>{j.walletBalance === null ? "not linked" : `₹${Number(j.walletBalance).toLocaleString("en-IN")}`}</b></p>
-        {!j.allowed && <p className="text-[11px] text-amber-300">Connect your main website account in the Subscription tab to switch on JPRIME API stock.</p>}
+        {!j.allowed && <p className="text-[11px] text-amber-300">Connect your {j.subStore ? "co-admin website" : "main website"} account in the Subscription tab to switch on {j.stockName || "JPRIME"} API stock.</p>}
         <p className="text-[10px] text-slate-500">This card cannot be edited.</p>
       </div>
 
@@ -148,7 +148,9 @@ function StoreView({ d, reload }: { d: any; reload: () => void }) {
         </div>
       ))}
 
-      {!adding ? (
+      {j.subStore ? (
+        <p className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-400">Your website sells the stock and API of <b className="text-slate-200">{j.stockName}</b>. To use another seller, ask {j.stockName}.</p>
+      ) : !adding ? (
         <button onClick={() => { setAdding(true); setMsg(null); }} disabled={!d.available} className={`${btn} bg-indigo-600 hover:bg-indigo-500 text-white`}><Plug className="inline h-3.5 w-3.5 mr-1.5" />Add your own API</button>
       ) : (
         <div className="rounded-xl border border-indigo-500/30 bg-slate-900/60 p-4 space-y-3">

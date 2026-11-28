@@ -191,7 +191,7 @@ export default function LaunchPage() {
               {opts?.plans && (
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                   <p className="text-sm font-semibold text-white">Price</p>
-                  <p className="text-xs text-emerald-300 mt-1">First {trial} days are FREE. No payment needed now.</p>
+                  <p className="text-xs text-emerald-300 mt-1">{trial > 0 ? `First ${trial} days are FREE. No payment needed now.` : "No free trial. Pick a plan and pay from Admin > Subscription after launch."}</p>
                   <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                     {Object.entries(opts.plans).map(([k, p]) => (
                       <div key={k} className="rounded-lg border border-white/10 px-2 py-2">

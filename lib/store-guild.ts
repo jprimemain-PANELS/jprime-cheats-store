@@ -1,7 +1,7 @@
 import { tdb } from "@/lib/tenant-db";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { ownerGuildCreds, creditsOfPlan, type GuildCreds } from "@/lib/guild-glory";
-import { jprimeAccess, payerPricing } from "@/lib/api-system";
+import { jprimeAccess, payerPricing, stockSourceOf } from "@/lib/api-system";
 
 /**
  * Guild Glory for CO-ADMIN stores runs on the OWNER's seller account (like JPRIME API stock): the store never holds a seller key.
@@ -13,6 +13,8 @@ import { jprimeAccess, payerPricing } from "@/lib/api-system";
 /** Credentials for one store (null = not connected / not allowed). */
 export async function loadGuildCreds(tenantId: string): Promise<GuildCreds> {
   if (tenantId === OWNER_TENANT_ID) return ownerGuildCreds();
+  // A reseller's website (sub-store) never uses the platform owner's Guild account.
+  if ((await stockSourceOf(tenantId)) !== OWNER_TENANT_ID) return null;
   const access = await jprimeAccess(tenantId);
   return access.allowed ? ownerGuildCreds() : null;
 }

@@ -3,7 +3,8 @@ import { guardStoreTiers } from "@/lib/api-system";
 import { tdb } from "@/lib/tenant-db";
 import { requireTenantAdmin } from "@/lib/auth";
 import { cleanProductId, cleanProductText } from "@/lib/text-clean";
-import { jprimeAccess } from "@/lib/api-system";
+import { jprimeAccess, stockSourceOf } from "@/lib/api-system";
+import { OWNER_TENANT_ID } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -109,7 +110,7 @@ export async function POST(request: NextRequest) {
 
     // The Guild Glory service: the owner store, or a co-admin store allowed to use JPRIME API stock (it runs on the owner's seller account).
     if ((product as any).kind !== "guild") delete (product as any).kind;
-    else if (auth.tenant.kind !== "owner" && !(await jprimeAccess(auth.tenant.id)).allowed) delete (product as any).kind;
+    else if (auth.tenant.kind !== "owner" && (!(await jprimeAccess(auth.tenant.id)).allowed || (await stockSourceOf(auth.tenant.id)) !== OWNER_TENANT_ID)) delete (product as any).kind;
 
     if (!productId || !productName) {
       return NextResponse.json(

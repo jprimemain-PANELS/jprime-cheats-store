@@ -13,7 +13,7 @@ import {
 } from "@/lib/delivery";
 import { claimLocalStockKey } from "@/lib/stock";
 import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
-import { jprimeAccess, jprimeSource, sellerCredsForTenant } from "@/lib/api-system";
+import { jprimeAccess, jprimeSource, sellerCredsForTenant, stockSourceOf } from "@/lib/api-system";
 
 interface ReleaseProductParams {
   tenantId: string;
@@ -846,14 +846,17 @@ async function deliverBySupplier(
  */
 export const LOW_CREDIT_MESSAGE = "Out of stock. The store admin's credit is low, please contact the admin.";
 
-async function deliverFromJprime(tenantId: string, price: CatalogPrice, storeProductName: string) {
+async function deliverFromJprime(tenantId: string, price: CatalogPrice, storeProductName: string, depth = 0): Promise<any> {
+  if (depth > 3) return NOT_CONFIGURED;
   const access = await jprimeAccess(tenantId);
   if (!access.allowed || !access.payer) return NOT_CONFIGURED;
 
-  const src = await jprimeSource(price.jprimeProductId, price.jprimeDuration, access.payer);
+  // The store that supplies the stock: the platform owner, or (for a reseller's website) its co-admin store. Never the owner for a sub-store.
+  const source = await stockSourceOf(tenantId);
+  const src = await jprimeSource(price.jprimeProductId, price.jprimeDuration, access.payer, source);
   if (!src.ok) return { success: false as const, error: "This product is not available right now." };
 
-  const debit = await debitWallet(OWNER_TENANT_ID, access.payer, src.cost);
+  const debit = await debitWallet(source, access.payer, src.cost);
   if (!debit.ok) {
     return debit.reason === "insufficient"
       ? { success: false as const, error: LOW_CREDIT_MESSAGE }
@@ -861,20 +864,27 @@ async function deliverFromJprime(tenantId: string, price: CatalogPrice, storePro
   }
 
   const note = `JPRIME API stock: ${src.productName} (${src.duration}) for store ${tenantId.slice(0, 8)}`;
-  await logWalletTransaction({ tenantId: OWNER_TENANT_ID, username: access.payer, type: "debit", amount: src.cost, balance_after: debit.balance, description: note });
+  await logWalletTransaction({ tenantId: source, username: access.payer, type: "debit", amount: src.cost, balance_after: debit.balance, description: note });
 
   let delivered: { success: boolean; key?: string; error?: string };
   try {
     if (src.supplier === "LOCAL") {
-      // the owner's own key stock: claimed atomically by the same function the owner store uses
-      const got: any = await deliverFromLocalStock(OWNER_TENANT_ID, src.productName, src.duration);
+      // the supplying store's own key stock: claimed atomically by the same function that store uses
+      const got: any = await deliverFromLocalStock(source, src.productName, src.duration);
+      delivered = got?.success && got.key ? { success: true, key: got.key } : { success: false };
+    } else if (src.supplier === "JPRIME") {
+      // the co-admin store itself sells this tier from its own API stock: it supplies it the same way (its own wallet and keys)
+      const got: any = await deliverFromJprime(source, src.tier as CatalogPrice, src.productName, depth + 1);
       delivered = got?.success && got.key ? { success: true, key: got.key } : { success: false };
     } else {
-      delivered = src.supplier === "SELLER1"
-        ? await purchaseFromSeller1(src.tier as CatalogPrice, src.productName, src.duration)
+      // owner: the platform's keys. A co-admin store: ONLY its own approved key, never the owner's.
+      const creds = source === OWNER_TENANT_ID ? undefined : (await sellerCredsForTenant(source, src.supplier as any)) ?? undefined;
+      if (source !== OWNER_TENANT_ID && !creds) delivered = { success: false };
+      else delivered = src.supplier === "SELLER1"
+        ? await purchaseFromSeller1(src.tier as CatalogPrice, src.productName, src.duration, creds)
         : src.supplier === "SELLER3"
-          ? await purchaseFromSeller3(src.tier as CatalogPrice, src.productName, src.duration)
-          : await purchaseFromSeller2(src.tier as CatalogPrice, src.productName, src.duration);
+          ? await purchaseFromSeller3(src.tier as CatalogPrice, src.productName, src.duration, creds)
+          : await purchaseFromSeller2(src.tier as CatalogPrice, src.productName, src.duration, creds);
     }
   } catch {
     delivered = { success: false };
@@ -883,9 +893,9 @@ async function deliverFromJprime(tenantId: string, price: CatalogPrice, storePro
   if (delivered.success && delivered.key) return { success: true as const, key: delivered.key };
 
   // Seller failed: give the credit back exactly once.
-  const refund = await creditWallet(OWNER_TENANT_ID, access.payer, src.cost);
+  const refund = await creditWallet(source, access.payer, src.cost);
   if (refund.ok) {
-    await logWalletTransaction({ tenantId: OWNER_TENANT_ID, username: access.payer, type: "refund", amount: src.cost, balance_after: refund.balance, description: `Refund: ${note}` });
+    await logWalletTransaction({ tenantId: source, username: access.payer, type: "refund", amount: src.cost, balance_after: refund.balance, description: `Refund: ${note}` });
   } else {
     console.error("JPRIME API REFUND FAILED - needs manual review:", { store: tenantId, payer: access.payer, amount: src.cost });
   }

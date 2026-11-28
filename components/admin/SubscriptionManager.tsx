@@ -24,7 +24,7 @@ export default function SubscriptionManager() {
       const r = await fetch("/api/admin/subscription", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "link", username: lu, password: lp }) });
       const j = await r.json();
       if (!r.ok || !j.success) setMsg({ ok: false, text: j.error || "Could not connect." });
-      else { setMsg({ ok: true, text: "Connected. Your wallet is now used for your plan and JPRIME API stock." }); setLu(""); setLp(""); await load(); }
+      else { setMsg({ ok: true, text: `Connected. Your wallet is now used for your plan and ${s?.parentName || "JPRIME"} API stock.` }); setLu(""); setLp(""); await load(); }
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(null);
   }
@@ -65,10 +65,10 @@ export default function SubscriptionManager() {
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
-        <p className="text-sm font-semibold text-white">{s.payer ? (s.parentName ? "Your account on your co-admin's website (locked)" : "Your main website account (locked)") : "Connect your main website account"}</p>
+        <p className="text-sm font-semibold text-white">{s.payer ? (s.parentName ? "Your account on your co-admin's website (locked)" : "Your main website account (locked)") : s.parentName ? "Connect your account on your co-admin's website" : "Connect your main website account"}</p>
         {s.payer ? (
           <>
-            <p className="text-[11px] text-slate-400">Your plan and JPRIME API stock are paid from this wallet. It is locked so it cannot be switched. If you need a change, contact the platform owner.</p>
+            <p className="text-[11px] text-slate-400">Your plan and {s.parentName || "JPRIME"} API stock are paid from this wallet. It is locked so it cannot be switched. If you need a change, contact the platform owner.</p>
             <div className="grid sm:grid-cols-2 gap-2">
               <input value={s.payer} readOnly disabled aria-label="Main website username (locked)" className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-300 cursor-not-allowed opacity-80" />
               <input value="••••••••••" readOnly disabled aria-label="Main website password (locked)" className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-300 tracking-widest cursor-not-allowed opacity-80" />
@@ -77,7 +77,7 @@ export default function SubscriptionManager() {
           </>
         ) : (
           <>
-            <p className="text-[11px] text-slate-400">Enter the username and password you use on jprimecheats.store. Your wallet pays for your plan and for JPRIME API stock sales. You can do this only once.</p>
+            <p className="text-[11px] text-slate-400">Enter the username and password you use on {s.parentName ? `${s.parentName}'s website` : "jprimecheats.store"}. Your wallet pays for your plan and for {s.parentName || "JPRIME"} API stock sales. You can do this only once.</p>
             <div className="grid sm:grid-cols-3 gap-2">
               <input value={lu} onChange={(e) => setLu(e.target.value)} placeholder="Main website username" className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white" />
               <input type="password" value={lp} onChange={(e) => setLp(e.target.value)} placeholder="Main website password" className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white" />

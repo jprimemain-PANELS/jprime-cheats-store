@@ -5,7 +5,7 @@ import { currentTenant, OWNER_TENANT_ID } from "@/lib/tenant";
 import { allProducts } from "@/lib/products";
 import type { Product, PriceTier } from "@/lib/products";
 import { deliveryModeForTier, summarizeFulfillment } from "@/lib/delivery";
-import { jprimeLiveSources } from "@/lib/api-system";
+import { jprimeLiveSources, stockSourceOf } from "@/lib/api-system";
 
 export const dynamic = "force-dynamic";
 
@@ -202,7 +202,7 @@ export async function GET() {
     let rows = (data || []) as any[];
     if (!isOwner) {
       // Owner deleted a product (or its delivery)? The co-admin's copy stops selling: hide it, history stays.
-      const live = await jprimeLiveSources();
+      const live = await jprimeLiveSources(await stockSourceOf(tenant.id));
       rows = rows.flatMap((row: any) => {
         const prices: any[] = Array.isArray(row?.data?.prices) ? row.data.prices : [];
         const isJ = (t: any) => String(t?.supplier ?? "").toUpperCase() === "JPRIME";

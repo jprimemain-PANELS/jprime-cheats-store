@@ -70,6 +70,7 @@ const isLight = (bg: string) => contrastRatio(bg, "#ffffff") < contrastRatio(bg,
 const onColor = (c: string) => (contrastRatio(c, "#ffffff") >= 3 ? "#ffffff" : "#0b0b0b");
 
 const COMMON = `
+html[data-design] .dz-launch{display:inline-flex!important}
 @keyframes dz-spin{to{transform:rotate(360deg)}}
 @keyframes dz-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes dz-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}

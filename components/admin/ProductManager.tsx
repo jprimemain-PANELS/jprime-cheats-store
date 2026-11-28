@@ -82,7 +82,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
   // Built-in product list, from an admin-only endpoint (used by "Import Existing").
   const [allProducts, setAllProducts] = useState<any[]>([]);
 
-  const [storeApi, setStoreApi] = useState<{ jprimeAllowed: boolean; guildCost?: number; sellers: { seller: string; name: string; keyReady: boolean }[]; catalog: { productId: string; name: string; tiers: { duration: string; cost: number; price: number }[] }[] }>({ jprimeAllowed: false, sellers: [], catalog: [] });
+  const [storeApi, setStoreApi] = useState<{ jprimeAllowed: boolean; stockName?: string; subStore?: boolean; guildCost?: number; sellers: { seller: string; name: string; keyReady: boolean }[]; catalog: { productId: string; name: string; tiers: { duration: string; cost: number; price: number }[] }[] }>({ jprimeAllowed: false, sellers: [], catalog: [] });
   useEffect(() => {
     if (isOwner) return;
     fetch("/api/admin/api-system?for=products", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j?.success) setStoreApi(j); }).catch(() => {});
@@ -939,7 +939,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                       placeholder="example-product"
                     />
                     {!isOwner && selected.prices.some((t) => t.supplier === "JPRIME" && t.jprimeProductId) && (
-                      <p className="mt-1 text-[11px] text-zinc-500">Locked for JPRIME API stock.</p>
+                      <p className="mt-1 text-[11px] text-zinc-500">Locked for {storeApi.stockName || "JPRIME"} API stock.</p>
                     )}
                   </div>
 
@@ -1022,8 +1022,8 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                         <option key={x.seller} value={x.seller}>{x.name} (my own API)</option>
                       ))}
                       {storeApi.jprimeAllowed
-                        ? <option value="JPRIME">JPRIME API stock (use platform products)</option>
-                        : <option value="JPRIME" disabled>JPRIME API stock (connect your wallet in Subscription first)</option>}
+                        ? <option value="JPRIME">{storeApi.stockName || "JPRIME"} API stock ({storeApi.subStore ? "use your co-admin products" : "use platform products"})</option>
+                        : <option value="JPRIME" disabled>{storeApi.stockName || "JPRIME"} API stock (connect your wallet in Subscription first)</option>}
                     </select>
                   </div>
                   )}
@@ -1079,14 +1079,14 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
 
               {!isOwner && commonSupplier === "JPRIME" && (
                 <section className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5 space-y-3">
-                  <h4 className="font-bold text-lg">JPRIME products</h4>
-                  <p className="text-xs text-zinc-400">Choose a JPRIME product. Its durations appear below with your cost. Then set your own selling prices. The product name is filled in for you: change it to any name you like.</p>
+                  <h4 className="font-bold text-lg">{storeApi.stockName || "JPRIME"} products</h4>
+                  <p className="text-xs text-zinc-400">Choose a {storeApi.stockName || "JPRIME"} product. Its durations appear below with your cost. Then set your own selling prices. The product name is filled in for you: change it to any name you like.</p>
                   <select
                     value={selected.prices.find((t) => t.jprimeProductId)?.jprimeProductId || ""}
                     onChange={(e) => pickJprimeProduct(e.target.value)}
                     className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800"
                   >
-                    <option value="">Choose a JPRIME product...</option>
+                    <option value="">Choose a {storeApi.stockName || "JPRIME"} product...</option>
                     {storeApi.catalog.map((c) => <option key={c.productId} value={c.productId}>{c.name}</option>)}
                   </select>
                 </section>
@@ -1102,7 +1102,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
 
                 <VideoUploader value={selected.videoUrl || ""} onChange={(url) => updateSelected("videoUrl", url)} />
                 {!isOwner && (
-                  <p className="mt-1 text-[11px] text-zinc-500">Leave video and features blank to use the JPRIME video and features.</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">Leave video and features blank to use the {storeApi.stockName || "JPRIME"} video and features.</p>
                 )}
 
               </section>
@@ -1336,9 +1336,9 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                             ) : (
                               <>
                                 {storeApi.jprimeAllowed ? (
-                                  <option value="JPRIME">JPRIME API stock</option>
+                                  <option value="JPRIME">{storeApi.stockName || "JPRIME"} API stock</option>
                                 ) : (
-                                  <option value="" disabled>JPRIME API stock (ask the platform owner to enable)</option>
+                                  <option value="" disabled>{storeApi.stockName || "JPRIME"} API stock ({storeApi.subStore ? "ask your co-admin to enable" : "ask the platform owner to enable"})</option>
                                 )}
                                 {storeApi.sellers.filter((x) => x.keyReady).map((x) => (
                                   <option key={x.seller} value={x.seller}>{x.name} (my own key)</option>
@@ -1353,7 +1353,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                         {tier.supplier === "JPRIME" && (() => {
                           const src = storeApi.catalog.find((c) => c.productId === tier.jprimeProductId);
                           const cost = src?.tiers.find((t) => t.duration === tier.jprimeDuration)?.cost;
-                          return <p className="mt-4 text-xs text-amber-300">JPRIME {tier.jprimeDuration || tier.duration}{cost ? ` · your cost ₹${cost} is taken from your wallet for each sale` : ""}. Set your own selling price above.</p>;
+                          return <p className="mt-4 text-xs text-amber-300">{storeApi.stockName || "JPRIME"} {tier.jprimeDuration || tier.duration}{cost ? ` · your cost ₹${cost} is taken from your wallet for each sale` : ""}. Set your own selling price above.</p>;
                         })()}
 
                         {/* SELLER 1 */}

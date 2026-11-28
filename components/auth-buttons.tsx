@@ -64,7 +64,7 @@ export function AuthButtons({ className = "" }: { className?: string }) {
       {canLaunch && (brand.isOwner ? !brand.options.launchHidden : brand.options.resellerLaunch) && (
         <button
           onClick={() => router.push("/launch")}
-          className="hidden md:inline-flex items-center bg-gradient-to-r from-violet-600 to-fuchsia-600 px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold text-white hover:brightness-110 transition-all whitespace-nowrap"
+          className="dz-launch hidden md:inline-flex items-center bg-gradient-to-r from-violet-600 to-fuchsia-600 px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold text-white hover:brightness-110 transition-all whitespace-nowrap"
         >
           <span className="sm:hidden">Launch Website</span>
           <span className="hidden sm:inline">Launch Your Own Website</span>

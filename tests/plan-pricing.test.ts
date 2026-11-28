@@ -21,10 +21,10 @@ beforeEach(() => { buildWorld(); clearTenantCache(); });
 
 describe("plan config", () => {
   it("defaults equal today's prices, bad values fall back, 'Save X%' is computed", () => {
-    expect(defaultPlanConfig()).toEqual({ prices: { weekly: 90, monthly: 249, quarterly: 695 }, trialDays: 3 });
+    expect(defaultPlanConfig()).toEqual({ prices: { weekly: 90, monthly: 249, quarterly: 695 }, days: { weekly: 7, monthly: 30, quarterly: 90 }, trialDays: 3 });
     expect(cleanPlanConfig({ prices: { weekly: -5, monthly: "abc", quarterly: 99999999 }, trialDays: 99 })).toEqual(defaultPlanConfig());
     expect(planViews(defaultPlanConfig()).quarterly.note).toBe("Save 7%");
-    expect(planViews({ prices: { weekly: 10, monthly: 30, quarterly: 90 }, trialDays: 1 }).quarterly.note).toBe("");
+    expect(planViews({ prices: { weekly: 10, monthly: 30, quarterly: 90 }, days: { weekly: 7, monthly: 30, quarterly: 90 }, trialDays: 1 }).quarterly.note).toBe("");
   });
   it("save validates and persists per store", async () => {
     expect((await savePlanConfig(TENANT_B, { prices: { monthly: 0 } })).ok).toBe(false);
@@ -32,6 +32,10 @@ describe("plan config", () => {
     expect((await savePlanConfig(TENANT_B, { prices: { monthly: 300 }, trialDays: 7 })).ok).toBe(true);
     expect((await getPlanConfig(TENANT_B)).prices.monthly).toBe(300);
     expect((await getPlanConfig(TENANT_B)).trialDays).toBe(7);
+    expect((await savePlanConfig(TENANT_B, { days: { weekly: 10 }, trialDays: 0 })).ok).toBe(true);
+    expect((await getPlanConfig(TENANT_B)).days.weekly).toBe(10);
+    expect((await getPlanConfig(TENANT_B)).trialDays).toBe(0);
+    expect((await savePlanConfig(TENANT_B, { days: { weekly: 0 } })).ok).toBe(false);
     expect((await getPlanConfig(OWNER_TENANT_ID)).prices.monthly).toBe(249);
   });
 });
