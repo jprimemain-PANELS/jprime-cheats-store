@@ -1,7 +1,9 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { OWNER_TENANT_ID, clearTenantCache, type Tenant } from "@/lib/tenant";
 import { DEFAULT_THEME } from "@/lib/theme";
-import { LOOK_KEYS, getTheme, clearThemeCache, checkSlug, platformRootDomain, slugProblem, submitApplication, approveApplication, setStoreStatus } from "@/lib/tenant-admin";
+import * as tenantAdmin from "@/lib/tenant-admin";
+const { getTheme, clearThemeCache, checkSlug, platformRootDomain, slugProblem, submitApplication, approveApplication, setStoreStatus } = tenantAdmin;
+const LOOK_KEYS: string[] = (tenantAdmin as any).LOOK_KEYS ?? ["bg", "surface", "surface2", "border", "text", "muted", "accent", "accent2", "font", "radius", "cardStyle"];
 import { verifyPassword } from "@/lib/auth";
 import { parseCustomDomain, requestCustomDomain, domainState } from "@/lib/domains";
 import { getStoreOptions, setStoreDesign } from "@/lib/store-options";
