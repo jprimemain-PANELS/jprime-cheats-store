@@ -205,6 +205,7 @@ async function getJson(url: URL): Promise<HttpResult> {
     const res = await fetch(url.toString(), {
       method: "GET",
       cache: "no-store",
+      redirect: "manual", // never follow a redirect to an internal address
       signal: AbortSignal.timeout(15_000),
     });
     const text = await res.text();
@@ -224,7 +225,14 @@ async function getJson(url: URL): Promise<HttpResult> {
 function safeUrl(raw: string): URL | null {
   try {
     const u = new URL(raw);
-    return u.protocol === "https:" ? u : null;
+    if (u.protocol !== "https:") return null;
+    // SSRF guard: this runs on every gateway call, not only when saving. No internal names, IP literals,
+    // number-only hosts, or "ip-in-the-name" tricks (169.254.169.254.nip.io), and no custom port.
+    const host = u.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost")) return null;
+    if (host.includes(":") || /^[0-9.x]+$/i.test(host) || /(^|[.-])\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}([.-]|$)/.test(host)) return null;
+    if (!host.includes(".") || u.username || u.password || (u.port && u.port !== "443")) return null;
+    return u;
   } catch {
     return null;
   }

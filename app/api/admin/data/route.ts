@@ -3,6 +3,7 @@ import { tdb } from "@/lib/tenant-db";
 import { requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { allProducts } from "@/lib/products";
+import { sortRows } from "@/lib/product-order";
 import { countLocalStock, fetchAllUnusedStock } from "@/lib/stock";
 import { stockCountKey } from "@/lib/delivery";
 import { cleanProductText } from "@/lib/text-clean";
@@ -33,6 +34,12 @@ export async function GET(request: NextRequest) {
 
   try {
     const db = tdb(auth.tenant.id);
+    // ?only=prices : the Products page only needs the price rows. Skips stock, users and 5000 purchases (much faster).
+    if (new URL(request.url).searchParams.get("only") === "prices") {
+      const pr = await db.from("product_prices").select("*");
+      if (pr.error) return fail("Could not load prices.", 500);
+      return NextResponse.json({ success: true, priceRows: pr.data || [] }, { headers: NO_STORE });
+    }
     // Stock is read page by page: a plain select() stops at the database's 1000-row response cap,
     // which silently hid keys from the Stock Keys list and the Stock Matrix.
     const [stock, users, wallets, purchases, prices, catalog] = await Promise.all([
@@ -66,7 +73,7 @@ export async function GET(request: NextRequest) {
       return rest;
     });
 
-    const catalogProducts = (catalog.data || [])
+    const catalogProducts = sortRows((catalog.data || []) as any[])
       .map((row: any) => {
         const product = row?.data && typeof row.data === "object" ? row.data : null;
         if (!product) return null;

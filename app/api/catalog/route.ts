@@ -5,6 +5,7 @@ import { currentTenant, OWNER_TENANT_ID } from "@/lib/tenant";
 import { allProducts } from "@/lib/products";
 import type { Product, PriceTier } from "@/lib/products";
 import { deliveryModeForTier, summarizeFulfillment } from "@/lib/delivery";
+import { sortRows } from "@/lib/product-order";
 import { jprimeLiveSources, stockSourceOf } from "@/lib/api-system";
 
 export const dynamic = "force-dynamic";
@@ -199,7 +200,7 @@ export async function GET() {
       );
     }
 
-    let rows = (data || []) as any[];
+    let rows = sortRows((data || []) as any[]);
     if (!isOwner) {
       // Owner deleted a product (or its delivery)? The co-admin's copy stops selling: hide it, history stays.
       const live = await jprimeLiveSources(await stockSourceOf(tenant.id));
@@ -237,14 +238,10 @@ export async function GET() {
       );
     }
 
+    // Same list for every visitor of this host: let the CDN keep it for a few seconds so the store opens fast.
     return NextResponse.json(
       { products, source: "catalog" },
-      {
-        headers: {
-          "Cache-Control":
-            "no-store",
-        },
-      }
+      { headers: { "Cache-Control": "public, max-age=0, s-maxage=10, stale-while-revalidate=60" } }
     );
   } catch (error) {
     console.error(

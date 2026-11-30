@@ -115,7 +115,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
     try {
       const [catalogResult, adminResult] = await Promise.all([
         adminCatalogRequest("/api/admin/catalog"),
-        adminCatalogRequest("/api/admin/data"),
+        adminCatalogRequest("/api/admin/data?only=prices"),
       ]);
       const rows = catalogResult.products || [];
       const priceRows: any[] = Array.isArray(adminResult.priceRows) ? adminResult.priceRows : [];
@@ -397,6 +397,22 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
     alert("Delete failed: " + (error?.message || "Unknown error"));
   }
 }
+
+  /** Move a product up or down. The new order is saved at once and used by the store and every admin list. */
+  async function moveProduct(index: number, dir: -1 | 1) {
+    const to = index + dir;
+    if (to < 0 || to >= products.length) return;
+    const next = [...products];
+    [next[index], next[to]] = [next[to], next[index]];
+    setProducts(next);
+    try {
+      await adminCatalogRequest("/api/admin/catalog", { method: "PUT", body: JSON.stringify({ order: next.map((p) => p.id) }) });
+      window.dispatchEvent(new Event("jprime-catalog-updated"));
+    } catch (error: any) {
+      alert("Could not save the order: " + (error?.message || "Unknown error"));
+      await loadProducts();
+    }
+  }
 
   async function importExistingProducts() {
     if (!allProducts?.length) {
@@ -733,7 +749,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
 
         <div className="grid gap-3">
 
-          {products.map((product) => {
+          {products.map((product, productIndex) => {
 
             const expanded =
               expandedProduct === product.id;
@@ -791,6 +807,23 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                     >
                       {product.status}
                     </span>
+
+                    <button
+                      onClick={() => moveProduct(productIndex, -1)}
+                      disabled={productIndex === 0}
+                      title="Move up"
+                      className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => moveProduct(productIndex, 1)}
+                      disabled={productIndex === products.length - 1}
+                      title="Move down"
+                      className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
 
                     <button
                       onClick={() =>

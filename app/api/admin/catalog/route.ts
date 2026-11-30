@@ -5,6 +5,7 @@ import { requireTenantAdmin } from "@/lib/auth";
 import { cleanProductId, cleanProductText } from "@/lib/text-clean";
 import { jprimeAccess, stockSourceOf } from "@/lib/api-system";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
+import { sortRows } from "@/lib/product-order";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      products: data || [],
+      products: sortRows((data || []) as any[]),
     });
   } catch (error: any) {
     console.error("ADMIN CATALOG GET EXCEPTION:", error);
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
     // NEW products (and everything in a co-admin store) are cleaned to plain text. An EXISTING product of the
     // owner store is saved exactly as before, so nothing already working can change.
     const existing = productId
-      ? await tdb(auth.tenant.id).from("products_catalog").select("id").eq("product_id", productId).maybeSingle()
+      ? await tdb(auth.tenant.id).from("products_catalog").select("id, data").eq("product_id", productId).maybeSingle()
       : { data: null as any };
     if (auth.tenant.kind !== "owner" || !existing.data) {
       productId = cleanProductId(productId);
@@ -107,6 +108,11 @@ export async function POST(request: NextRequest) {
         for (const t of (product as any).prices) if (t && typeof t.duration === "string") t.duration = cleanProductText(t.duration);
       }
     }
+
+    // Keep the arranged position: the editor form does not carry it.
+    const keptOrder = Number((existing.data as any)?.data?.sortOrder);
+    if (Number.isFinite(keptOrder)) (product as any).sortOrder = keptOrder;
+    else delete (product as any).sortOrder;
 
     // The Guild Glory service: the owner store, or a co-admin store allowed to use JPRIME API stock (it runs on the owner's seller account).
     if ((product as any).kind !== "guild") delete (product as any).kind;
@@ -221,5 +227,35 @@ export async function DELETE(request: NextRequest) {
       },
       { status: 500 }
     );
+  }
+}
+
+/**
+ * PUT /api/admin/catalog  { order: ["product-id", ...] }
+ * Saves the arranged product order (one query). Customers and every admin list follow it.
+ */
+export async function PUT(request: NextRequest) {
+  const auth = await requireTenantAdmin(request);
+  if (!auth.ok) return auth.response;
+  try {
+    const body = await request.json().catch(() => ({}));
+    const order: string[] = Array.isArray(body?.order) ? body.order.map((x: unknown) => String(x)).slice(0, 2000) : [];
+    if (!order.length) return NextResponse.json({ success: false, error: "Missing order" }, { status: 400 });
+    const db = tdb(auth.tenant.id);
+    const { data, error } = await db.from("products_catalog").select("product_id, name, data");
+    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const pos = new Map(order.map((id, i) => [id, i]));
+    let next = order.length;
+    const rows = ((data || []) as any[]).map((r) => ({
+      product_id: r.product_id,
+      name: r.name,
+      data: { ...(r.data || {}), sortOrder: pos.has(String(r.product_id)) ? pos.get(String(r.product_id)) : next++ },
+    }));
+    const up = await db.from("products_catalog").upsert(rows, { onConflict: "tenant_id,product_id" });
+    if (up.error) return NextResponse.json({ success: false, error: up.error.message }, { status: 500 });
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error("ADMIN CATALOG ORDER EXCEPTION:", error);
+    return NextResponse.json({ success: false, error: "Could not save the order" }, { status: 500 });
   }
 }

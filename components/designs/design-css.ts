@@ -71,6 +71,27 @@ const onColor = (c: string) => (contrastRatio(c, "#ffffff") >= 3 ? "#ffffff" : "
 
 const COMMON = `
 html[data-design] .dz-launch{display:inline-flex!important}
+/* Mobile safety for every designed store: no sideways scrolling, media never wider than the screen, panels scroll inside the screen. */
+html[data-design],html[data-design] body{max-width:100%;overflow-x:hidden}
+html[data-design] img,html[data-design] video,html[data-design] iframe,html[data-design] canvas,html[data-design] svg{max-width:100%}
+html[data-design] h1,html[data-design] h2,html[data-design] h3,html[data-design] p{overflow-wrap:anywhere}
+html[data-design] table{display:block;max-width:100%;overflow-x:auto}
+html[data-design] [data-slot="dialog-content"]{max-height:92dvh;overflow-y:auto;max-width:calc(100vw - 1rem)}
+html[data-design] nav[aria-label="Categories"]>div{max-width:calc(100vw - 1rem);overflow-x:auto;scrollbar-width:none}
+html[data-design] nav[aria-label="Categories"]>div::-webkit-scrollbar{display:none}
+@media (max-width:640px){
+ html[data-design] body::before,html[data-design] body::after{max-width:70vw;max-height:70vw}
+ html[data-design] main,html[data-design] section{min-width:0}
+ html[data-design] button,html[data-design] [role="button"],html[data-design] a.dz-launch{min-height:40px}
+ html[data-design] .grid{min-width:0}
+ html[data-design] [class*="px-8"],html[data-design] [class*="px-10"],html[data-design] [class*="px-12"]{padding-left:1rem!important;padding-right:1rem!important}
+ html[data-design] [class*="text-7xl"],html[data-design] [class*="text-8xl"]{font-size:2.5rem!important;line-height:1.05!important}
+ html[data-design] [class*="text-6xl"],html[data-design] [class*="text-5xl"]{font-size:2.1rem!important;line-height:1.1!important}
+}
+@media (max-width:480px){
+ html[data-design] [data-login-card]::after{display:none!important}
+ html[data-design] [data-pf-wrap]{padding-left:.75rem!important;padding-right:.75rem!important}
+}
 @keyframes dz-spin{to{transform:rotate(360deg)}}
 @keyframes dz-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes dz-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
