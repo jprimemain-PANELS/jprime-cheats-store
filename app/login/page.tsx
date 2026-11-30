@@ -603,7 +603,7 @@ const SubmitButton = ({ isLogin, onClick }: { isLogin: boolean; onClick: () => v
 );
 
 /* Account switch: ONE slim horizontal row (icon + short text + button) */
-const ForgotPassword = ({ username }: { username: string }) => {
+const ForgotPassword = ({ username, light = false }: { username: string; light?: boolean }) => {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"ask" | "code">("ask");
   const [user, setUser] = useState(username);
@@ -640,10 +640,11 @@ const ForgotPassword = ({ username }: { username: string }) => {
   }
 
   if (!open) {
+    if (light) return <button type="button" onClick={() => { setUser(username); setOpen(true); }} className="text-[13px] font-medium text-violet-700 underline underline-offset-4 cursor-pointer">Forgot password?</button>;
     return <button type="button" onClick={() => { setUser(username); setOpen(true); }} className="mt-3 block w-full text-center text-[11px] text-white/60 hover:text-white underline cursor-pointer">Forgot password?</button>;
   }
   return (
-    <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-3">
+    <div className={light ? "ol-reset mt-3 basis-full rounded-2xl border border-violet-200 bg-violet-50 p-3 text-[#14093a]" : "mt-3 rounded-xl border border-white/10 bg-black/30 p-3"}>
       <div className="mb-2 flex items-center justify-between">
         <p className="text-[12px] font-bold text-white">Reset your password</p>
         <button type="button" onClick={() => { setOpen(false); setMsg(null); }} className="text-[11px] text-white/50 hover:text-white">Close</button>
@@ -800,7 +801,7 @@ const useAuthForm = () => {
 /*  6. PAGE                                                            */
 /* ------------------------------------------------------------------ */
 
-export default function LoginPage() {
+function StoreLogin() {
   const brand = useBrand();
   const { isLogin, form, setField, toggleMode, submit } = useAuthForm();
   const cardKind = brand.isOwner ? "original" : brand.layout?.loginCard || "original";
@@ -868,6 +869,132 @@ export default function LoginPage() {
       <LoginStyles />
     </div>
   );
+}
+
+
+/* ------------------------------------------------------------------ */
+/*  6b. OWNER LOGIN (JPRIME main site): light sheet over the animated purple header                */
+/* ------------------------------------------------------------------ */
+
+const OwnerField = ({ icon: Icon, type, placeholder, value, onChange, autoComplete }: FieldProps & { autoComplete?: string }) => {
+  const [reveal, setReveal] = useState(false);
+  const isPw = type === "password";
+  return (
+    <label className="ol-field flex items-center gap-3 rounded-full border border-[#e3ddf4] bg-[#f1eefb] px-5 h-[58px] transition focus-within:border-violet-500 focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(124,58,237,.12)]">
+      <Icon className="h-5 w-5 shrink-0 text-violet-700" />
+      <input
+        type={isPw && reveal ? "text" : type}
+        placeholder={placeholder}
+        value={value}
+        autoComplete={autoComplete}
+        onChange={(e) => onChange(e.target.value)}
+        className="min-w-0 flex-1 bg-transparent text-[16px] text-[#14093a] placeholder-[#8b88a6] outline-none"
+      />
+      {isPw && (
+        <button type="button" onClick={() => setReveal((v) => !v)} aria-label={reveal ? "Hide password" : "Show password"} className="shrink-0 text-[#6b6a85] cursor-pointer">
+          {reveal ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+        </button>
+      )}
+    </label>
+  );
+};
+
+function OwnerLogin() {
+  const brand = useBrand();
+  const { isLogin, form, setField, toggleMode, submit } = useAuthForm();
+  const kellySrc = brand.layout?.loginCharacterUrl || KELLY_IMAGE;
+  const petSrc = brand.layout?.loginPetUrl || PET_IMAGE;
+  const guide = brand.options.tutorialOn && /^https:\/\//i.test(brand.options.tutorialUrl) ? brand.options.tutorialUrl : "";
+
+  return (
+    <div data-login-card="original" data-owner-login data-brand="JPRIME STORE" className="relative min-h-screen overflow-x-hidden bg-[#07040f] font-sans antialiased text-[#14093a]">
+      {/* the animated glow stays at the TOP only and fades out downwards */}
+      <div className="ol-glow pointer-events-none absolute inset-x-0 top-0 h-[480px] overflow-hidden">
+        <BackgroundLayer />
+      </div>
+
+      <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-[480px] flex-col md:min-h-0 md:my-8 md:overflow-hidden md:rounded-[2.2rem] md:border md:border-white/10 md:shadow-[0_30px_90px_rgba(0,0,0,.6)]">
+        {/* header artwork */}
+        <header className="relative h-[340px] shrink-0 overflow-hidden">
+          <div className="absolute left-6 top-7 z-20 select-none">
+            <Sparkles className="mb-1 h-7 w-7 text-fuchsia-300" />
+            <h1 className="text-[32px] font-extrabold leading-none tracking-tight text-white">
+              JPRIME <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-pink-300 bg-clip-text text-transparent">STORE</span>
+            </h1>
+            <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-white/60">{isLogin ? "Authentication Protocol" : "Registration Protocol"}</p>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={kellySrc} alt="" draggable={false} className="ol-kelly pointer-events-none absolute -right-6 -bottom-10 z-10 h-[380px] w-auto select-none" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={petSrc} alt="" draggable={false} className="ol-pet pointer-events-none absolute bottom-12 left-[12%] z-20 w-[104px] select-none" />
+        </header>
+
+        {/* wave + light sheet */}
+        <svg viewBox="0 0 480 44" preserveAspectRatio="none" className="relative z-20 -mb-px -mt-11 block h-11 w-full shrink-0" aria-hidden="true">
+          <path d="M0 44V24C70 2 140 6 215 20S370 40 480 8V44Z" fill="#fbfaff" />
+        </svg>
+        <section className="relative z-20 flex-1 bg-[#fbfaff] px-6 pb-10 pt-1">
+          <h2 className="text-[34px] font-extrabold leading-tight tracking-tight text-[#0f0630]">{isLogin ? "Welcome Back" : "Create Account"}</h2>
+          <p className="mt-1 mb-6 text-[16px] leading-snug text-[#6b6a85]">{isLogin ? "Sign in to your JPrime account to continue" : "Join JPrime and start shopping"}</p>
+
+          <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3.5">
+            <OwnerField icon={User} type="text" placeholder="Username" value={form.username} onChange={setField("username")} autoComplete="username" />
+            {!isLogin && (
+              <>
+                <OwnerField icon={Mail} type="email" placeholder="Email Address (optional)" value={form.email} onChange={setField("email")} autoComplete="email" />
+                <OwnerField icon={Phone} type="text" placeholder="Mobile Number" value={form.mobileNumber} onChange={setField("mobileNumber")} autoComplete="tel" />
+              </>
+            )}
+            <OwnerField icon={Lock} type="password" placeholder="Password" value={form.password} onChange={setField("password")} autoComplete={isLogin ? "current-password" : "new-password"} />
+
+            {isLogin && <div className="flex flex-wrap items-center justify-end pt-1"><ForgotPassword username={form.username} light /></div>}
+
+            <button type="submit" className="ol-submit flex h-[58px] w-full items-center justify-center gap-3 rounded-full bg-gradient-to-r from-violet-700 via-violet-600 to-fuchsia-600 text-[18px] font-bold text-white shadow-[0_14px_30px_-10px_rgba(124,58,237,.7)] transition active:scale-[0.98] cursor-pointer">
+              {isLogin ? "Log In" : "Sign Up"} <ArrowRight className="h-5 w-5 stroke-[2.5]" />
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-[15px] text-[#14093a]">
+            {isLogin ? "New to JPrime? " : "Already a member? "}
+            <button type="button" onClick={toggleMode} className="font-bold text-violet-700 cursor-pointer">{isLogin ? "Create account" : "Log in"}</button>
+          </p>
+
+          {guide && (
+            <a href={guide} target="_blank" rel="noopener noreferrer" aria-label="Open the How to Use the Site tutorial" className="mt-6 flex items-center gap-3 rounded-2xl border border-violet-200 bg-white px-3 py-3 shadow-sm transition hover:border-violet-400">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white"><Play className="ml-0.5 h-5 w-5 fill-current" /></span>
+              <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-[#0f0630]">How to use the site</span>
+              <span className="rounded-full border border-violet-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet-700">Guide</span>
+              <ArrowRight className="h-5 w-5 shrink-0 text-violet-700" />
+            </a>
+          )}
+        </section>
+      </main>
+
+      <style dangerouslySetInnerHTML={{ __html: `
+        .ol-glow{-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+        @keyframes ol-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+        @keyframes ol-jump{0%,60%,100%{transform:translateY(0) scale(1,1)}70%{transform:translateY(0) scale(1.06,.92)}82%{transform:translateY(-22px) scale(.96,1.05)}92%{transform:translateY(0) scale(1.05,.94)}}
+        .ol-kelly{animation:ol-float 5.5s ease-in-out infinite;filter:drop-shadow(0 0 26px rgba(192,38,211,.4))}
+        .ol-pet{animation:ol-jump 2.8s ease-in-out infinite;transform-origin:50% 100%}
+        .ol-reset input{width:100%;border-radius:.75rem;border:1px solid #ddd6f3;background:#fff;padding:.65rem .8rem;font-size:14px;color:#14093a;outline:none}
+        .ol-reset input:focus{border-color:#7c3aed}
+        .ol-reset p{color:#14093a!important}
+        .ol-reset p.text-rose-300{color:#be123c!important}
+        .ol-reset p[class*="emerald"]{color:#047857!important}
+        .ol-reset input::placeholder{color:#8b88a6!important;opacity:1}
+        .ol-reset button[class*="white/50"]{color:#6b6a85}
+        .ol-reset .grid{background:#ede9fe}
+        .ol-reset .grid button{color:#4c1d95}
+        .ol-reset .grid button[class*="bg-fuchsia"]{background:#fff;color:#4c1d95;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+        @media (prefers-reduced-motion:reduce){.ol-kelly,.ol-pet{animation:none}}
+      ` }} />
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  const brand = useBrand();
+  return brand.isOwner ? <OwnerLogin /> : <StoreLogin />;
 }
 
 /* ------------------------------------------------------------------ */
