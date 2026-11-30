@@ -2,7 +2,7 @@ import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { readSetting, writeSetting, isUuid, settingKey } from "@/lib/tenant-db";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { parseVideoSource } from "@/lib/video";
-import { cleanDesign, isDesignId, type DesignId } from "@/lib/store-designs";
+import { cleanDesign, isDesignId, isPrivateDesign, type DesignId } from "@/lib/store-designs";
 
 /**
  * Per-store switches that are plain settings (no migration): stored as one JSON value in app_settings under
@@ -49,7 +49,8 @@ function clean(raw: any, tenantId: string): StoreOptions {
     launchHidden: o.launchHidden === true,
     joinPopup: o.joinPopup !== false,
     subRoot: cleanRoot(o.subRoot),
-    design: cleanDesign(o.design),
+    // a private design is valid ONLY on the owner's main website; any other store falls back to the classic look
+    design: (() => { const x = cleanDesign(o.design); return isPrivateDesign(x) && tenantId !== OWNER_TENANT_ID ? "classic" : x; })(),
   };
 }
 
@@ -146,6 +147,7 @@ export async function setSubRoot(tenantId: string, domain: unknown) {
 export async function setStoreDesign(tenantId: string, design: unknown) {
   if (!isUuid(tenantId)) return { ok: false as const, reason: "Invalid store." };
   if (!isDesignId(design)) return { ok: false as const, reason: "Unknown design." };
+  if (isPrivateDesign(design) && tenantId !== OWNER_TENANT_ID) return { ok: false as const, reason: "That design is private to the main website." };
   const cur = await getStoreOptions(tenantId);
   const w = await writeSetting(tenantId, OPTIONS_KEY, { ...cur, design });
   clearOptionsCache(tenantId);
@@ -160,7 +162,7 @@ export async function resellerLaunchMap(ids: string[]): Promise<Record<string, {
   const r = await supabaseAdmin.from("app_settings").select("key, value").in("key", valid.map((i) => settingKey(i, OPTIONS_KEY)));
   for (const row of ((r.data as any[]) ?? [])) {
     const id = String(row.key).split(":")[1];
-    out[id] = { on: row.value?.resellerLaunch === true, mode: row.value?.launchMode === "own" ? "own" : "main", design: cleanDesign(row.value?.design), subRoot: cleanRoot(row.value?.subRoot) };
+    out[id] = { on: row.value?.resellerLaunch === true, mode: row.value?.launchMode === "own" ? "own" : "main", design: (() => { const x = cleanDesign(row.value?.design); return isPrivateDesign(x) ? "classic" : x; })(), subRoot: cleanRoot(row.value?.subRoot) };
   }
   return out;
 }

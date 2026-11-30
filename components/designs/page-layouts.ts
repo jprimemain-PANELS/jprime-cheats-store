@@ -28,6 +28,7 @@ const SPEC: Record<Exclude<DesignId, "classic">, Spec> = {
   forest: { login: "splitr", profile: "side", wallet: "drawer" },
   crimson: { login: "rail", profile: "num", wallet: "drawer" },
   serene: { login: "glass", profile: "banner", wallet: "center" },
+  bloom: { login: "glass", profile: "banner", wallet: "sheet" },
 };
 
 const LOGIN_BASE = (s: string) => `

@@ -36,6 +36,27 @@ const SIZES = {
 
 const SHADER_COLORS = ["#c026d3", "#7c3aed", "#e879f9"];
 
+/** Glow colours from the store's own colours (Branding). Violet (the default theme) gives exactly the old look. */
+function lighten(hex: string, pct: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * pct));
+  return "#" + ch.map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+function useShaderColors(follow: boolean): string[] {
+  const [colors, setColors] = useState<string[]>(SHADER_COLORS);
+  useEffect(() => {
+    if (!follow) return;
+    try {
+      const cs = getComputedStyle(document.documentElement);
+      const pr = cs.getPropertyValue("--store-primary").trim();
+      const ac = cs.getPropertyValue("--store-accent").trim();
+      const hex = /^#[0-9a-f]{6}$/i;
+      if (hex.test(pr) && hex.test(ac) && pr.toLowerCase() !== "#8b5cf6") setColors([ac, pr, lighten(pr, 0.4)]);
+    } catch { /* keep the default glow */ }
+  }, [follow]);
+  return colors;
+}
+
 /* ------------------------------------------------------------------ */
 /*  2. SHADER LAYER                                                    */
 /* ------------------------------------------------------------------ */
@@ -434,13 +455,15 @@ const Ferrofluid = ({
 };
 
 /* Background = shader + two soft glow blobs */
-const BackgroundLayer = () => (
+const BackgroundLayer = ({ follow = false }: { follow?: boolean }) => {
+  const shader = useShaderColors(follow);
+  return (
   <>
     <div className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-violet-600/30 blur-[120px]" />
     <div className="pointer-events-none absolute top-40 -right-24 h-[260px] w-[260px] rounded-full bg-fuchsia-500/20 blur-[100px]" />
     <div className="absolute inset-0 pointer-events-none z-0">
       <Ferrofluid
-        colors={SHADER_COLORS}
+        colors={shader}
         speed={0.5}
         scale={1.8}
         turbulence={1.1}
@@ -457,7 +480,8 @@ const BackgroundLayer = () => (
       />
     </div>
   </>
-);
+  );
+};
 
 /* ------------------------------------------------------------------ */
 /*  3. MASCOT LAYER                                                    */
@@ -640,7 +664,7 @@ const ForgotPassword = ({ username, light = false }: { username: string; light?:
   }
 
   if (!open) {
-    if (light) return <button type="button" onClick={() => { setUser(username); setOpen(true); }} className="text-[13px] font-medium text-violet-700 underline underline-offset-4 cursor-pointer">Forgot password?</button>;
+    if (light) return <button type="button" onClick={() => { setUser(username); setOpen(true); }} className="ol-link text-[13px] font-medium text-violet-700 underline underline-offset-4 cursor-pointer">Forgot password?</button>;
     return <button type="button" onClick={() => { setUser(username); setOpen(true); }} className="mt-3 block w-full text-center text-[11px] text-white/60 hover:text-white underline cursor-pointer">Forgot password?</button>;
   }
   return (
@@ -907,10 +931,10 @@ function OwnerLogin() {
   const guide = brand.options.tutorialOn && /^https:\/\//i.test(brand.options.tutorialUrl) ? brand.options.tutorialUrl : "";
 
   return (
-    <div data-login-card="original" data-owner-login data-brand="JPRIME STORE" className="relative min-h-screen overflow-x-hidden bg-[#07040f] font-sans antialiased text-[#14093a]">
+    <div data-owner-login className="relative min-h-screen overflow-x-hidden bg-[#07040f] font-sans antialiased text-[#14093a]">
       {/* the animated glow stays at the TOP only and fades out downwards */}
       <div className="ol-glow pointer-events-none absolute inset-x-0 top-0 h-[480px] overflow-hidden">
-        <BackgroundLayer />
+        <BackgroundLayer follow />
       </div>
 
       <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-[480px] flex-col md:min-h-0 md:my-8 md:overflow-hidden md:rounded-[2.2rem] md:border md:border-white/10 md:shadow-[0_30px_90px_rgba(0,0,0,.6)]">
@@ -933,9 +957,9 @@ function OwnerLogin() {
         <svg viewBox="0 0 480 44" preserveAspectRatio="none" className="relative z-20 -mb-px -mt-11 block h-11 w-full shrink-0" aria-hidden="true">
           <path d="M0 44V24C70 2 140 6 215 20S370 40 480 8V44Z" fill="#fbfaff" />
         </svg>
-        <section className="relative z-20 flex-1 bg-[#fbfaff] px-6 pb-10 pt-1">
-          <h2 className="text-[34px] font-extrabold leading-tight tracking-tight text-[#0f0630]">{isLogin ? "Welcome Back" : "Create Account"}</h2>
-          <p className="mt-1 mb-6 text-[16px] leading-snug text-[#6b6a85]">{isLogin ? "Sign in to your JPrime account to continue" : "Join JPrime and start shopping"}</p>
+        <section className="ol-sheet relative z-20 flex-1 bg-[#fbfaff] px-6 pb-10 pt-1">
+          <h2 className="ol-h2 text-[34px] font-extrabold leading-tight tracking-tight text-[#0f0630]">{isLogin ? "Welcome Back" : "Create Account"}</h2>
+          <p className="ol-sub mt-1 mb-6 text-[16px] leading-snug text-[#6b6a85]">{isLogin ? "Sign in to your JPrime account to continue" : "Join JPrime and start shopping"}</p>
 
           <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3.5">
             <OwnerField icon={User} type="text" placeholder="Username" value={form.username} onChange={setField("username")} autoComplete="username" />
@@ -954,15 +978,15 @@ function OwnerLogin() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-[15px] text-[#14093a]">
+          <p className="ol-switch mt-6 text-center text-[15px] text-[#14093a]">
             {isLogin ? "New to JPrime? " : "Already a member? "}
-            <button type="button" onClick={toggleMode} className="font-bold text-violet-700 cursor-pointer">{isLogin ? "Create account" : "Log in"}</button>
+            <button type="button" onClick={toggleMode} className="ol-link font-bold text-violet-700 cursor-pointer">{isLogin ? "Create account" : "Log in"}</button>
           </p>
 
           {guide && (
-            <a href={guide} target="_blank" rel="noopener noreferrer" aria-label="Open the How to Use the Site tutorial" className="mt-6 flex items-center gap-3 rounded-2xl border border-violet-200 bg-white px-3 py-3 shadow-sm transition hover:border-violet-400">
+            <a href={guide} target="_blank" rel="noopener noreferrer" aria-label="Open the How to Use the Site tutorial" className="ol-guide mt-6 flex items-center gap-3 rounded-2xl border border-violet-200 bg-white px-3 py-3 shadow-sm transition hover:border-violet-400">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white"><Play className="ml-0.5 h-5 w-5 fill-current" /></span>
-              <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-[#0f0630]">How to use the site</span>
+              <span className="ol-guide-t min-w-0 flex-1 truncate text-[15px] font-bold text-[#0f0630]">How to use the site</span>
               <span className="rounded-full border border-violet-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet-700">Guide</span>
               <ArrowRight className="h-5 w-5 shrink-0 text-violet-700" />
             </a>
@@ -974,7 +998,7 @@ function OwnerLogin() {
         .ol-glow{-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
         @keyframes ol-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
         @keyframes ol-jump{0%,60%,100%{transform:translateY(0) scale(1,1)}70%{transform:translateY(0) scale(1.06,.92)}82%{transform:translateY(-22px) scale(.96,1.05)}92%{transform:translateY(0) scale(1.05,.94)}}
-        .ol-kelly{animation:ol-float 5.5s ease-in-out infinite;filter:drop-shadow(0 0 26px rgba(192,38,211,.4))}
+        .ol-kelly{animation:ol-float 5.5s ease-in-out infinite;filter:drop-shadow(0 0 26px color-mix(in srgb,var(--store-accent,#c026d3) 45%,transparent))}
         .ol-pet{animation:ol-jump 2.8s ease-in-out infinite;transform-origin:50% 100%}
         .ol-reset input{width:100%;border-radius:.75rem;border:1px solid #ddd6f3;background:#fff;padding:.65rem .8rem;font-size:14px;color:#14093a;outline:none}
         .ol-reset input:focus{border-color:#7c3aed}

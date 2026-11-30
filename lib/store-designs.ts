@@ -19,7 +19,14 @@ export const DESIGNS = [
   { id: "crimson", name: "Crimson Slide", blurb: "Black + red, huge slide numbering, bold uppercase, numbered category tabs." },
   { id: "serene", name: "Serene Sand", blurb: "Warm sand, thin serif headline, vertical numerals, calm text menu." },
 ] as const;
-export type DesignId = (typeof DESIGNS)[number]["id"];
-export const DESIGN_IDS: string[] = DESIGNS.map((d) => d.id);
+/** PRIVATE designs: only the OWNER's main website can use them. They are never in the list a store can pick, never saved for another store (see store-options.ts), and never copied to a sub-store. */
+export const PRIVATE_DESIGNS = [
+  { id: "bloom", name: "Cobalt Bloom (private: only my main website)", blurb: "Midnight black + electric cobalt, serif italic headline, thin small-caps menu, a glowing blue flower. Login, wallet, QR and profile match." },
+] as const;
+/** What the OWNER can choose for the main website. */
+export const OWNER_DESIGNS = [...DESIGNS, ...PRIVATE_DESIGNS];
+export type DesignId = (typeof OWNER_DESIGNS)[number]["id"];
+export const DESIGN_IDS: string[] = OWNER_DESIGNS.map((d) => d.id);
+export const isPrivateDesign = (v: unknown): boolean => PRIVATE_DESIGNS.some((d) => d.id === v);
 export const isDesignId = (v: unknown): v is DesignId => typeof v === "string" && DESIGN_IDS.includes(v);
 export const cleanDesign = (v: unknown): DesignId => (isDesignId(v) ? v : "classic");

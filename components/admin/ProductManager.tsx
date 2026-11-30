@@ -3,7 +3,7 @@
 import VideoUploader from "@/components/admin/VideoUploader";
 import { categoriesFor, categoryLabel, normalizeCategory } from "@/lib/categories";
 import { changedByCleaning, cleanProductId, cleanProductText } from "@/lib/text-clean";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   Plus,
   Save,
@@ -398,18 +398,34 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
   }
 }
 
-  /** Move a product up or down. The new order is saved at once and used by the store and every admin list. */
-  async function moveProduct(index: number, dir: -1 | 1) {
-    const to = index + dir;
-    if (to < 0 || to >= products.length) return;
+  /** Move a product up or down INSIDE its own type (Mobile / iOS / PC / Other). The new order is saved at once. */
+  async function moveProduct(id: string, dir: -1 | 1) {
+    const i = products.findIndex((p) => p.id === id);
+    if (i < 0) return;
+    const cat = products[i].category;
+    let j = i + dir;
+    while (j >= 0 && j < products.length && products[j].category !== cat) j += dir;
+    if (j < 0 || j >= products.length) return;
     const next = [...products];
-    [next[index], next[to]] = [next[to], next[index]];
+    [next[i], next[j]] = [next[j], next[i]];
     setProducts(next);
     try {
       await adminCatalogRequest("/api/admin/catalog", { method: "PUT", body: JSON.stringify({ order: next.map((p) => p.id) }) });
       window.dispatchEvent(new Event("jprime-catalog-updated"));
     } catch (error: any) {
       alert("Could not save the order: " + (error?.message || "Unknown error"));
+      await loadProducts();
+    }
+  }
+
+  /** Hide / show a product on the store home page. */
+  async function toggleHidden(id: string, hidden: boolean) {
+    setProducts((list) => list.map((p) => (p.id === id ? { ...p, hidden } : p)));
+    try {
+      await adminCatalogRequest("/api/admin/catalog", { method: "PUT", body: JSON.stringify({ hide: { id, hidden } }) });
+      window.dispatchEvent(new Event("jprime-catalog-updated"));
+    } catch (error: any) {
+      alert("Could not change: " + (error?.message || "Unknown error"));
       await loadProducts();
     }
   }
@@ -749,15 +765,24 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
 
         <div className="grid gap-3">
 
-          {products.map((product, productIndex) => {
+          {categoriesFor(products.map((x) => x.category)).flatMap((cat) => products.filter((x) => x.category === cat)).map((product, viewIndex, viewList) => {
 
             const expanded =
               expandedProduct === product.id;
+            const firstOfType = viewIndex === 0 || viewList[viewIndex - 1].category !== product.category;
+            const sameType = viewList.filter((x) => x.category === product.category);
+            const posInType = sameType.findIndex((x) => x.id === product.id);
 
             return (
+              <Fragment key={product.id}>
+              {firstOfType && (
+                <div className="mt-3 flex items-center gap-2 border-b border-zinc-800 pb-1.5 text-sm font-bold uppercase tracking-wider text-violet-300">
+                  {categoryLabel(product.category)}
+                  <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-zinc-300">{sameType.length}</span>
+                </div>
+              )}
               <div
-                key={product.id}
-                className="border border-zinc-800 bg-zinc-950 rounded-2xl overflow-hidden"
+                className={`border border-zinc-800 bg-zinc-950 rounded-2xl overflow-hidden ${product.hidden ? "opacity-60" : ""}`}
               >
 
                 <div className="p-4 flex items-center justify-between gap-4">
@@ -807,18 +832,19 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                     >
                       {product.status}
                     </span>
+                    {product.hidden && <span className="text-xs px-2 py-1 rounded-full bg-amber-500/10 text-amber-300">HIDDEN</span>}
 
                     <button
-                      onClick={() => moveProduct(productIndex, -1)}
-                      disabled={productIndex === 0}
+                      onClick={() => moveProduct(product.id, -1)}
+                      disabled={posInType === 0}
                       title="Move up"
                       className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30"
                     >
                       <ChevronUp className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => moveProduct(productIndex, 1)}
-                      disabled={productIndex === products.length - 1}
+                      onClick={() => moveProduct(product.id, 1)}
+                      disabled={posInType === sameType.length - 1}
                       title="Move down"
                       className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30"
                     >
@@ -832,6 +858,14 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                       className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm"
                     >
                       Edit
+                    </button>
+
+                    <button
+                      onClick={() => toggleHidden(product.id, !product.hidden)}
+                      title={product.hidden ? "Hidden from the home page. Click to show it." : "Visible on the home page. Click to hide it."}
+                      className={`px-3 py-2 rounded-lg text-sm ${product.hidden ? "bg-amber-500/20 text-amber-300 hover:bg-amber-500/30" : "bg-zinc-800 hover:bg-zinc-700"}`}
+                    >
+                      {product.hidden ? "Show" : "Hide"}
                     </button>
 
                     <button
@@ -900,6 +934,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                 )}
 
               </div>
+              </Fragment>
             );
           })}
 

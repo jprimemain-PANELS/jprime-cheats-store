@@ -5,6 +5,8 @@ vi.mock("next/headers", async () => (await import("./helpers/env")).nextHeadersM
 vi.mock("@/lib/supabase-admin", async () => await import("./helpers/fake-supabase"));
 vi.mock("@/lib/telegram", () => ({ sendTelegramPurchase: async () => {} }));
 
+import { tables } from "./helpers/fake-supabase";
+import { DEFAULT_THEME } from "@/lib/theme";
 import { buildWorld, loginAs, HOST_A, HOST_B, TENANT_B } from "./helpers/world";
 import { OWNER_TENANT_ID, clearTenantCache } from "@/lib/tenant";
 import { DESIGNS, DESIGN_IDS, cleanDesign, isDesignId } from "@/lib/store-designs";
@@ -19,7 +21,7 @@ beforeEach(() => { buildWorld(); clearTenantCache(); clearOptionsCache(); });
 describe("store designs", () => {
   it("lists classic + 17 designs with unique ids and names; bad values fall back to classic", () => {
     expect(DESIGNS).toHaveLength(18);
-    expect(new Set(DESIGN_IDS).size).toBe(18);
+    expect(new Set(DESIGN_IDS).size).toBe(19);
     expect(new Set(DESIGNS.map((d) => d.name)).size).toBe(18);
     expect(cleanDesign("nope")).toBe("classic"); expect(cleanDesign(undefined)).toBe("classic"); expect(cleanDesign("neon")).toBe("neon");
     expect(isDesignId("<script>")).toBe(false);
@@ -43,9 +45,30 @@ describe("store designs", () => {
     expect(lightCss).toContain("color-scheme:light");
     expect(designCss("arena", { ...DEFAULT_THEME, cardStyle: "outline" })).not.toContain("[data-store-card]{background");
   });
+  it("every design gets its own login / profile / wallet layout, scoped to that design only; classic gets none", async () => {
+    const { pageLayoutCss } = await import("@/components/designs/page-layouts");
+    expect(pageLayoutCss("classic")).toBe("");
+    for (const id of DESIGN_IDS.filter((d) => d !== "classic") as any[]) {
+      const css = pageLayoutCss(id);
+      expect(css).toContain(`html[data-design="${id}"] [data-login-card]`);
+      expect(css).toContain("[data-slot=\"dialog-content\"]");
+      expect(designCss(id)).toContain(css);
+    }
+  });
   it("a store starts as classic and the public options carry the design", async () => {
     expect((await getStoreOptions(TENANT_B)).design).toBe("classic");
     expect(publicOptions(await getStoreOptions(TENANT_B)).design).toBe("classic");
+  });
+  it("changing a store's design clears its old colour overrides (keeps logo/texts); same design keeps them; reset-design works", async () => {
+    loginAs("ownerAdmin", OWNER_TENANT_ID, "boss", HOST_A);
+    tables.tenant_settings = [{ tenant_id: TENANT_B, theme: { ...DEFAULT_THEME, primary: "#ff0000", background: "#111111", font: "serif", tagline: "keep me", logoUrl: "https://x.test/l.png" } }];
+    await tpost(HOST_A, { action: "set_design", id: TENANT_B, design: "arena" });
+    let t = tables.tenant_settings.find((x) => x.tenant_id === TENANT_B)!.theme;
+    expect(t.primary).toBe(DEFAULT_THEME.primary); expect(t.background).toBe(DEFAULT_THEME.background); expect(t.font).toBe(DEFAULT_THEME.font);
+    expect(t.tagline).toBe("keep me"); expect(t.logoUrl).toBe("https://x.test/l.png");
+    tables.tenant_settings[0].theme.primary = "#00ff00";
+    await tpost(HOST_A, { action: "set_design", id: TENANT_B, design: "arena" }); // same design again: nothing is wiped
+    expect(tables.tenant_settings[0].theme.primary).toBe("#00ff00");
   });
   it("only the owner can set a design (any store, incl. the main one); co-admins and guests cannot", async () => {
     loginAs("ownerAdmin", OWNER_TENANT_ID, "boss", HOST_A);

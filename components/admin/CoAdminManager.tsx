@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PlanPricing from "@/components/admin/PlanPricing";
-import { DESIGNS } from "@/lib/store-designs";
+import { DESIGNS, OWNER_DESIGNS } from "@/lib/store-designs";
 import { AlertTriangle, Check, Loader2, Plus, RefreshCw, X } from "lucide-react";
 
 type Store = {
@@ -92,9 +92,9 @@ export default function CoAdminManager() {
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
         <span className="font-semibold text-white">Main website design</span>
         <select disabled={!!busy} value={mainDesign} onChange={(e) => act({ action: "set_design", id: "00000000-0000-0000-0000-000000000001", design: e.target.value }, "main-design")} className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white cursor-pointer">
-          {DESIGNS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          {OWNER_DESIGNS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-        <span className="text-xs text-slate-500">{DESIGNS.find((d) => d.id === mainDesign)?.blurb} Customers see it after a minute.</span>
+        <span className="text-xs text-slate-500">{OWNER_DESIGNS.find((d) => d.id === mainDesign)?.blurb} Customers see it after a minute.</span>
       </div>
 
       {!loading && !rootDomain && (

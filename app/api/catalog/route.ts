@@ -200,7 +200,7 @@ export async function GET() {
       );
     }
 
-    let rows = sortRows((data || []) as any[]);
+    let rows = sortRows((data || []) as any[]).filter((r: any) => r?.data?.hidden !== true);
     if (!isOwner) {
       // Owner deleted a product (or its delivery)? The co-admin's copy stops selling: hide it, history stays.
       const live = await jprimeLiveSources(await stockSourceOf(tenant.id));

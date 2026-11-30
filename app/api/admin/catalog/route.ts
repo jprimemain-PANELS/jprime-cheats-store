@@ -113,6 +113,9 @@ export async function POST(request: NextRequest) {
     const keptOrder = Number((existing.data as any)?.data?.sortOrder);
     if (Number.isFinite(keptOrder)) (product as any).sortOrder = keptOrder;
     else delete (product as any).sortOrder;
+    // ...and the Hide switch (it is changed only from the list button)
+    if ((existing.data as any)?.data?.hidden === true) (product as any).hidden = true;
+    else delete (product as any).hidden;
 
     // The Guild Glory service: the owner store, or a co-admin store allowed to use JPRIME API stock (it runs on the owner's seller account).
     if ((product as any).kind !== "guild") delete (product as any).kind;
@@ -239,6 +242,18 @@ export async function PUT(request: NextRequest) {
   if (!auth.ok) return auth.response;
   try {
     const body = await request.json().catch(() => ({}));
+    // Hide / show one product on the store home page
+    if (typeof body?.hide?.id === "string") {
+      const db1 = tdb(auth.tenant.id);
+      const one = await db1.from("products_catalog").select("product_id, name, data").eq("product_id", body.hide.id).maybeSingle();
+      if (!one.data) return NextResponse.json({ success: false, error: "Product not found" }, { status: 404 });
+      const row: any = one.data;
+      const data = { ...(row.data || {}) };
+      if (body.hide.hidden === true) data.hidden = true; else delete data.hidden;
+      const w = await db1.from("products_catalog").upsert({ product_id: row.product_id, name: row.name, data }, { onConflict: "tenant_id,product_id" });
+      if (w.error) return NextResponse.json({ success: false, error: w.error.message }, { status: 500 });
+      return NextResponse.json({ success: true });
+    }
     const order: string[] = Array.isArray(body?.order) ? body.order.map((x: unknown) => String(x)).slice(0, 2000) : [];
     if (!order.length) return NextResponse.json({ success: false, error: "Missing order" }, { status: 400 });
     const db = tdb(auth.tenant.id);
