@@ -2,6 +2,8 @@ import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { tdb } from "@/lib/tenant-db";
 import { requireUser, rateLimit } from "@/lib/auth";
+import { OWNER_TENANT_ID } from "@/lib/tenant";
+import { loadDemoSales } from "@/lib/demo-sales";
 import { MAX_ACTIVITY_EVENTS, maskUsername, type ActivityEvent } from "@/lib/recent-activity";
 
 export const dynamic = "force-dynamic";
@@ -127,9 +129,21 @@ async function buildFeed(tenantId: string): Promise<FeedResult> {
     throw new Error("Both activity sources failed.");
   }
 
+  // Owner-made test sales (see lib/demo-sales.ts). Display only; they exist nowhere else.
+  let demo: ActivityEvent[] = [];
+  if (tenantId === OWNER_TENANT_ID) {
+    try {
+      demo = (await loadDemoSales()).flatMap((d) => {
+        const user = maskUsername(d.user);
+        return user ? [{ key: eventKey(["demo", d.user, d.at, d.product]), kind: "purchase" as const, user, product: d.product, ...(d.duration ? { duration: d.duration } : {}), at: d.at }] : [];
+      });
+    } catch { /* test sales are optional */ }
+  }
+
   const merged = [
     ...(deposits.status === "fulfilled" ? deposits.value : []),
     ...(purchases.status === "fulfilled" ? purchases.value : []),
+    ...demo,
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
   // Guarantee unique keys even if two identical rows share a timestamp.

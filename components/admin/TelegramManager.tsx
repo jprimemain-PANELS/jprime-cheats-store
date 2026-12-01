@@ -1,4 +1,5 @@
 "use client";
+import { DemoSaleTest } from "@/components/admin/DemoSaleTest";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -540,6 +541,8 @@ export default function TelegramManager() {
                   className="w-full resize-y rounded-lg bg-slate-950 border border-slate-700 focus:border-indigo-500 outline-none px-3 py-2 text-xs text-slate-200"
                 />
               </div>
+
+              <DemoSaleTest destId={d.id} disabled={dirty || d.isNew} />
 
               {/* actions */}
               <div className="flex flex-wrap items-center gap-2">

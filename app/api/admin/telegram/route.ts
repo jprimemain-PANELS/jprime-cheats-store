@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin, rateLimit } from "@/lib/auth";
+import { requireAdmin, rateLimit, isOwnerAdmin } from "@/lib/auth";
+import { tdb } from "@/lib/tenant-db";
+import { addDemoSale } from "@/lib/demo-sales";
 import {
   detectTelegramChats,
   getTelegramAdminView,
   importEnvDestination,
   saveTelegramDestinations,
+  sendDemoSale,
   testTelegramDestination,
 } from "@/lib/telegram";
 
@@ -61,6 +64,29 @@ export async function POST(request: NextRequest) {
 
     if (action === "test") {
       const result = await testTelegramDestination(String(body?.id || ""), typeof body?.text === "string" ? body.text : undefined);
+      return NextResponse.json({ success: true, ok: result.ok, message: result.message }, { headers: NO_STORE });
+    }
+
+    if (action === "demo_sale") {
+      // Main (owner) admin only. A pretend sale: Telegram message + a line in Recent activity. Touches nothing else.
+      if (!isOwnerAdmin(auth.user, auth.tenant)) return fail("Only the main admin can send test sales.", 403);
+      if (!rateLimit(`demo-sale:${auth.user.username}`, 12, 60_000)) return fail("Too many test sales. Wait a minute.", 429);
+      const product = String(body?.product || "").trim().slice(0, 120);
+      const duration = String(body?.duration || "").trim().slice(0, 60);
+      const username = String(body?.username || "").trim().slice(0, 40);
+      const fakeKey = String(body?.key || "").trim().slice(0, 120);
+      const reseller = body?.who === "reseller";
+      if (!product) return fail("Choose a product.");
+      if (!/^[A-Za-z0-9_. -]{2,40}$/.test(username)) return fail("Enter a username (2-40 letters or numbers).");
+      if (!duration) return fail("Choose a duration.");
+      if (!fakeKey) return fail("Enter a fake key.");
+      // price only for display (read-only lookup of the catalog)
+      let amount = 0;
+      const row = await tdb(auth.tenant.id).from("products_catalog").select("data").eq("name", product).maybeSingle();
+      const tier = ((row.data as any)?.data?.prices || []).find((t: any) => String(t?.duration) === duration);
+      if (tier) amount = Number(tier.priceINR) || 0;
+      const result = await sendDemoSale(String(body?.id || ""), { username, product, duration, amount, method: "Wallet", reseller, key: fakeKey, tenantId: auth.tenant.id });
+      if (result.ok) await addDemoSale({ user: username, product, duration });
       return NextResponse.json({ success: true, ok: result.ok, message: result.message }, { headers: NO_STORE });
     }
 

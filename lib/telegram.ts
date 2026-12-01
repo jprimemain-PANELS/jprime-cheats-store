@@ -493,6 +493,18 @@ export async function testTelegramDestination(
     : { ok: false, message: friendlyTelegramError(res.error) };
 }
 
+/** Sends ONE fake sale, formatted exactly like a real purchase notification, to one destination. Nothing is saved or released. */
+export async function sendDemoSale(id: string, notice: PurchaseNotice): Promise<{ ok: boolean; message: string }> {
+  const snap = await loadStored(true);
+  const { list } = effectiveDestinations(snap);
+  const d = list.find((x) => x.id === id);
+  if (!d) return { ok: false, message: "Destination not found. Save your changes first." };
+  const token = resolveToken(d, list);
+  if (!token) return { ok: false, message: "This destination has no bot token." };
+  const res = await sendMessage(token, d.chat_id, buildPurchaseMessage(notice, d.key_mode), BUY_MARKUP);
+  return res.ok ? { ok: true, message: `Sent to "${d.name}".` } : { ok: false, message: friendlyTelegramError(res.error) };
+}
+
 /**
  * Finds chat IDs for a bot by reading its recent updates (no side effects).
  * Works for people who pressed Start / wrote to the bot, and for channels / groups where the

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { RecentActivity } from "@/components/recent-activity";
 import { Footer } from "@/components/footer";
 import { FloatingSupport } from "@/components/floating-support";
 import { StoreLogo } from "@/components/store-brand-mark";
@@ -10,6 +11,7 @@ import { WalletDialog, type WalletApi } from "./shared";
 export function Frame({ w, children, after }: { w: WalletApi; children: ReactNode; after?: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
+      <RecentActivity />
       {children}
       <div className="mt-auto">{after}<Footer /><FloatingSupport /></div>
       <WalletDialog w={w} />
