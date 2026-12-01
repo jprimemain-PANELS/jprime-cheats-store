@@ -4,6 +4,7 @@ import { allProducts } from "@/lib/products";
 import { normalizeRole } from "@/lib/auth";
 import { applyPercentOff, findCoupon } from "@/lib/coupons";
 import { loadCoupons } from "@/lib/coupons-server";
+import { isVipUser, loadVipRole, round2, vipKey } from "@/lib/vip-role";
 
 /**
  * Trusted, server-side price + status resolution.
@@ -109,9 +110,9 @@ export async function getTrustedQuote(params: {
     }
     if (String(row.duration ?? "").trim() === duration) {
       const p = Number(row.price_inr);
-      if (Number.isFinite(p)) retail = Math.round(p);
+      if (Number.isFinite(p)) retail = round2(p);
       if (row.reseller_price != null && Number.isFinite(Number(row.reseller_price))) {
-        reseller = Math.round(Number(row.reseller_price));
+        reseller = round2(Number(row.reseller_price));
       }
     }
   }
@@ -120,6 +121,13 @@ export async function getTrustedQuote(params: {
 
   if (role === "reseller") {
     price = reseller ?? retail;
+
+    // VIP role price (common for every VIP reseller); a reseller's individual price below still wins.
+    const vipRole = await loadVipRole(params.tenantId);
+    if (isVipUser(vipRole, params.username)) {
+      const vp = vipRole.prices[vipKey(productName, duration)];
+      if (vp && vp > 0) price = vp;
+    }
 
     const { data: vip, error: vipError } = await tdb(params.tenantId)
       .from("reseller_price_overrides")

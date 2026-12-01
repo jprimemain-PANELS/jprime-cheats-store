@@ -45,6 +45,9 @@ const WALLET_BALANCE_EVENT = "wallet-balance-updated";
 // price_inr = 0 -> ONLINE, price_inr = 1 -> MAINTENANCE.
 const STATUS_ROW = "__status__";
 
+/** 65.5 -> "65.5", 66 -> "66", 8.9 -> "8.9" (keeps up to 2 decimals). */
+const money = (n: number) => String(Math.round((Number(n) + Number.EPSILON) * 100) / 100);
+
 export function ProductCard({ product, index }: ProductCardProps) {
   const [selectedDuration, setSelectedDuration] = useState<string>(
     product.prices[0]?.duration ?? ""
@@ -100,10 +103,10 @@ export function ProductCard({ product, index }: ProductCardProps) {
       if (override) {
         result = {
           ...tier,
-          priceINR: `₹${Math.round(override.priceINR)}`,
+          priceINR: `₹${money(override.priceINR)}`,
           resellerPrice:
             override.resellerPrice != null
-              ? `₹${Math.round(override.resellerPrice)}`
+              ? `₹${money(override.resellerPrice)}`
               : tier.resellerPrice,
         };
       }
@@ -113,7 +116,7 @@ export function ProductCard({ product, index }: ProductCardProps) {
       if (userRole === "reseller" && vip != null && Number.isFinite(vip)) {
         result = {
           ...result,
-          resellerPrice: `₹${Math.round(vip)}`,
+          resellerPrice: `₹${money(vip)}`,
         };
       }
 

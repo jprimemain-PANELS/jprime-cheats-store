@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
         username,
         product_name: productName,
         duration,
-        reseller_price: Math.round(price),
+        reseller_price: Math.round((price + Number.EPSILON) * 100) / 100,
         updated_at: new Date().toISOString(),
       });
     }

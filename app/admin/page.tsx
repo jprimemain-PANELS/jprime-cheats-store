@@ -49,6 +49,7 @@ import UserLedger from "@/components/admin/UserLedger";
 import CouponManager from "@/components/admin/CouponManager";
 import AllPricesEditor from "@/components/admin/AllPricesEditor";
 import VipPriceManager from "@/components/admin/VipPriceManager";
+import VipRoleManager from "@/components/admin/VipRoleManager";
 import GatewayManager from "@/components/admin/GatewayManager";
 import TelegramManager from "@/components/admin/TelegramManager";
 import CoAdminManager from "@/components/admin/CoAdminManager";
@@ -1354,7 +1355,7 @@ export default function AdminPage() {
         {activeTab === "products" && <ProductManager isOwner={isOwnerAdmin} />}
 
         {/* VIP PRICES (per-reseller custom prices — reseller_price_overrides) */}
-        {activeTab === "vip" && <VipPriceManager resellers={resellerOptions} />}
+        {activeTab === "vip" && (<><VipRoleManager resellers={resellerOptions} /><VipPriceManager resellers={resellerOptions} /></>)}
 
         {/* PAYMENT GATEWAY (switch xyz / anuj, URLs and API keys) */}
         {activeTab === "gateway" && <GatewayManager />}

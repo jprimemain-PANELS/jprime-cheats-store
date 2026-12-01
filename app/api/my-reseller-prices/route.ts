@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { tdb } from "@/lib/tenant-db";
 import { getSessionUser, normalizeRole } from "@/lib/auth";
+import { isVipUser, loadVipRole } from "@/lib/vip-role";
 
 export const dynamic = "force-dynamic";
 
@@ -31,16 +32,17 @@ async function handle() {
       return NextResponse.json({ prices: [] }, { headers: NO_STORE });
     }
 
-    return NextResponse.json(
-      {
-        prices: (data || []).map((r: any) => ({
-          product_name: String(r.product_name ?? "").trim(),
-          duration: String(r.duration ?? "").trim(),
-          reseller_price: Number(r.reseller_price),
-        })),
-      },
-      { headers: NO_STORE }
-    );
+    const own = (data || []).map((r: any) => ({
+      product_name: String(r.product_name ?? "").trim(),
+      duration: String(r.duration ?? "").trim(),
+      reseller_price: Number(r.reseller_price),
+    }));
+    // VIP role prices first, the reseller's individual prices after (the storefront lets the later row win).
+    const vipRole = await loadVipRole(user.tenantId);
+    const vip = isVipUser(vipRole, username)
+      ? Object.entries(vipRole.prices).map(([k, price]) => { const i = k.lastIndexOf("::"); return { product_name: k.slice(0, i), duration: k.slice(i + 2), reseller_price: price }; })
+      : [];
+    return NextResponse.json({ prices: [...vip, ...own] }, { headers: NO_STORE });
   } catch {
     return NextResponse.json({ prices: [] }, { headers: NO_STORE });
   }

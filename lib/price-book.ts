@@ -63,8 +63,8 @@ export async function loadPriceBook(tenantId: string): Promise<{ ok: true; rows:
     const retail = Number(row.price_inr);
     const reseller = row.reseller_price != null ? Number(row.reseller_price) : null;
     overrides.set(`${String(row.product_name).trim()}::${String(row.duration).trim()}`, {
-      retail: Number.isFinite(retail) && retail > 0 ? Math.round(retail) : null,
-      reseller: reseller != null && Number.isFinite(reseller) && reseller > 0 ? Math.round(reseller) : null,
+      retail: Number.isFinite(retail) && retail > 0 ? Math.round(retail * 100) / 100 : null,
+      reseller: reseller != null && Number.isFinite(reseller) && reseller > 0 ? Math.round(reseller * 100) / 100 : null,
     });
   }
 

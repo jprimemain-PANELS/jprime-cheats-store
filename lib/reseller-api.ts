@@ -127,7 +127,7 @@ export async function listItems(tenantId: string, username: string, opts: { fres
   for (const r of ((prices.data as any[]) ?? [])) {
     const name = String(r.product_name ?? "").trim(); const dur = String(r.duration ?? "").trim();
     if (dur === "__status__") { if (Number(r.price_inr) === 1) maint.add(name); else maint.delete(name); continue; }
-    over.set(pidKey(name, dur), { retail: Number.isFinite(Number(r.price_inr)) ? Math.round(Number(r.price_inr)) : undefined, reseller: r.reseller_price != null && Number.isFinite(Number(r.reseller_price)) ? Math.round(Number(r.reseller_price)) : undefined });
+    over.set(pidKey(name, dur), { retail: Number.isFinite(Number(r.price_inr)) ? Math.round(Number(r.price_inr) * 100) / 100 : undefined, reseller: r.reseller_price != null && Number.isFinite(Number(r.reseller_price)) ? Math.round(Number(r.reseller_price) * 100) / 100 : undefined });
   }
   const vipMap = new Map<string, number>();
   for (const r of ((vip.data as any[]) ?? [])) if (Number.isFinite(Number(r.reseller_price))) vipMap.set(pidKey(String(r.product_name ?? ""), String(r.duration ?? "")), Number(r.reseller_price));

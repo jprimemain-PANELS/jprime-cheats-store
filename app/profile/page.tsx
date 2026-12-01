@@ -12,7 +12,7 @@ const input = "w-full rounded-xl bg-zinc-900 border border-zinc-700 px-3 py-3 te
 export default function ProfilePage() {
   const router = useRouter();
   const brand = useBrand();
-  const [me, setMe] = useState<{ username: string; email?: string; role: string } | null>(null);
+  const [me, setMe] = useState<{ username: string; email?: string; role: string; vip?: boolean } | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [rows, setRows] = useState<Purchase[] | null>(null);
   const [cur, setCur] = useState(""); const [next, setNext] = useState(""); const [again, setAgain] = useState("");
@@ -66,7 +66,7 @@ export default function ProfilePage() {
   }
 
   if (!me) return <div className="min-h-screen flex items-center justify-center text-zinc-500 text-sm">Loading…</div>;
-  const role = ROLE_LABEL[String(me.role).toLowerCase()] ?? me.role;
+  const role = me.vip ? "VIP Seller" : ROLE_LABEL[String(me.role).toLowerCase()] ?? me.role;
 
   return (
     <main data-pf className="min-h-screen px-4 py-6 sm:py-10">

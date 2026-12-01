@@ -153,7 +153,7 @@ export async function POST(request: NextRequest) {
         const [product_name, duration] = k.split("::");
         for (const username of usernames) {
           if (username === from.names[0]) continue;
-          rows.push({ username, product_name, duration, reseller_price: Math.round(price), updated_at: new Date().toISOString() });
+          rows.push({ username, product_name, duration, reseller_price: Math.round((price + Number.EPSILON) * 100) / 100, updated_at: new Date().toISOString() });
         }
       }
       if (rows.length === 0) return fail("That reseller has no custom prices to copy.");
