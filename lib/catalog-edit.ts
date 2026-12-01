@@ -49,7 +49,7 @@ export interface CatalogProduct {
   features: string[];
   videoPlaceholder?: string;
   videoUrl?: string;
-  kind?: "guild"; // Guild Glory service product (owner store, or a co-admin store with its own seller key)
+  kind?: "guild" | "glory"; // Guild Glory service product (owner store, or a co-admin store with its own seller key)
   status: "ONLINE" | "MAINTENANCE";
   hidden?: boolean; // true = not shown on the store home page
   prices: CatalogTier[];

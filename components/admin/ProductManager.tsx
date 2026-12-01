@@ -200,6 +200,23 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
     setShowEditor(true);
   }
 
+  /** Guild Glory LAUNCH on the Admin Shops seller: each plan = one region, with that region's seller product id. Main store only. */
+  function newGloryProduct() {
+    setSelected({
+      ...emptyProduct,
+      id: `glory-launch-${Date.now()}`,
+      name: "Guild Glory Pro",
+      category: "others",
+      kind: "glory",
+      features: ["Bot players join your guild automatically", "Guild glory points keep increasing", "Enter your Guild ID and start"],
+      // Plan name = the region shown to customers. Set each plan's price and its seller product id (supplier "tahir seller").
+      prices: ["India", "Indonesia", "Brazil"].map((duration) => (
+        { duration, priceINR: "", resellerPrice: "", supplier: "SELLER3", seller1Pid: "", seller1Duration: "", seller2VariantId: "", seller3ProductId: "" }
+      )),
+    } as any);
+    setShowEditor(true);
+  }
+
   /** Copy a product (tiers, suppliers/API ids, video, features) into a NEW unsaved product. Change the name/category, then Save. */
   function cloneProduct(product: Product) {
     const copy = JSON.parse(JSON.stringify(product)) as Product;
@@ -719,6 +736,17 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
               <Plus className="w-4 h-4" />
 
               Add Guild Glory
+            </button>
+          )}
+
+          {isOwner && (
+            <button
+              onClick={newGloryProduct}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400 text-black font-bold hover:bg-amber-300 transition"
+            >
+              <Plus className="w-4 h-4" />
+
+              Add Glory Launch
             </button>
           )}
 
@@ -1318,13 +1346,13 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                             </label>
 
                             <input
-                              type="number"
+                              type="text" inputMode="decimal"
                               value={tier.priceINR}
                               onChange={(e) =>
                                 updateTier(
                                   index,
                                   "priceINR",
-                                  e.target.value
+                                  e.target.value.replace(",", ".").replace(/[^0-9.]/g, "")
                                 )
                               }
                               className="w-full mt-1 p-3 rounded-xl bg-zinc-950 border border-zinc-800"
@@ -1338,7 +1366,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                             </label>
 
                             <input
-                              type="number"
+                              type="text" inputMode="decimal"
                               value={
                                 tier.resellerPrice || ""
                               }
@@ -1346,7 +1374,7 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                                 updateTier(
                                   index,
                                   "resellerPrice",
-                                  e.target.value
+                                  e.target.value.replace(",", ".").replace(/[^0-9.]/g, "")
                                 )
                               }
                               className="w-full mt-1 p-3 rounded-xl bg-zinc-950 border border-zinc-800"

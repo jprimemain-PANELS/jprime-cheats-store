@@ -565,12 +565,10 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
                             {tier.resellerPrice ? `₹${tier.resellerPrice}` : "—"}
                           </span>
                           <input
-                            type="number"
-                            min={0}
-                            step={1}
+                            type="text" inputMode="decimal"
                             placeholder="common"
                             value={gridDrafts[k] ?? ""}
-                            onChange={(e) => setGridDrafts((prev) => ({ ...prev, [k]: e.target.value }))}
+                            onChange={(e) => setGridDrafts((prev) => ({ ...prev, [k]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") }))}
                             className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-amber-500 placeholder-slate-600"
                           />
                         </div>
@@ -601,13 +599,11 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
                     {tier.resellerPrice ? `₹${tier.resellerPrice}` : "—"}
                   </span>
                   <input
-                    type="number"
-                    min={0}
-                    step={1}
+                    type="text" inputMode="decimal"
                     placeholder="common"
                     value={drafts[tier.duration] ?? ""}
                     onChange={(e) =>
-                      setDrafts((prev) => ({ ...prev, [tier.duration]: e.target.value }))
+                      setDrafts((prev) => ({ ...prev, [tier.duration]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") }))
                     }
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-amber-500 placeholder-slate-600"
                   />

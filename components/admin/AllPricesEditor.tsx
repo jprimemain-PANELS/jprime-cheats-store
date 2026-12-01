@@ -154,18 +154,16 @@ export default function AllPricesEditor({
                 <div key={k} className={`grid grid-cols-[1fr_100px_100px] gap-3 items-center rounded-lg border px-3 py-2 ${dirty ? "border-emerald-500/50 bg-emerald-500/5" : "border-slate-800 bg-slate-950/50"}`}>
                   <span className="text-xs font-medium text-slate-300 truncate">{t.duration}</span>
                   <input
-                    type="number"
-                    min={0}
+                    type="text" inputMode="decimal"
                     value={d.retail}
-                    onChange={(e) => setField(k, "retail", e.target.value)}
+                    onChange={(e) => setField(k, "retail", e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-emerald-500"
                   />
                   <input
-                    type="number"
-                    min={0}
+                    type="text" inputMode="decimal"
                     value={d.reseller}
                     placeholder="—"
-                    onChange={(e) => setField(k, "reseller", e.target.value)}
+                    onChange={(e) => setField(k, "reseller", e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-emerald-500 placeholder-slate-600"
                   />
                 </div>

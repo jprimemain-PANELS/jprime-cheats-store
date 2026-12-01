@@ -117,6 +117,7 @@ function toPublicProduct(
   );
 
   if (d.kind === "guild") product.kind = "guild";
+  if (d.kind === "glory") product.kind = "glory";
 
   if (
     typeof d.videoUrl === "string" &&

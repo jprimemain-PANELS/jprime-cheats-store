@@ -22,6 +22,7 @@ import { RecentActivity } from "@/components/recent-activity";
 import { Hero } from "@/components/hero";
 import { useBrand } from "@/components/brand-provider";
 import { GuildGloryCard } from "@/components/guild-glory-card";
+import { GloryLaunchCard } from "@/components/glory-launch-card";
 import { ProductCard } from "@/components/product-card";
 import { FloatingSupport } from "@/components/floating-support";
 import { Footer } from "@/components/footer";
@@ -226,7 +227,7 @@ export default function Home() {
           onProfile={() => router.push("/profile")}
           username={userData?.username ?? ""}
           columns={brand.layout.columns}
-          renderProduct={(product, index) => (product.kind === "guild" ? <GuildGloryCard product={product} /> : <ProductCard product={product} index={index} />)}
+          renderProduct={(product, index) => (product.kind === "glory" ? <GloryLaunchCard product={product} /> : product.kind === "guild" ? <GuildGloryCard product={product} /> : <ProductCard product={product} index={index} />)}
         />
       ) : (
         <>
@@ -319,7 +320,7 @@ export default function Home() {
                         className="jprime-fade-up"
                         style={{ animationDelay: `${Math.min(index, 8) * 0.06}s` }}
                       >
-                        {product.kind === "guild" ? <GuildGloryCard product={product} /> : <ProductCard product={product} index={index} />}
+                        {product.kind === "glory" ? <GloryLaunchCard product={product} /> : product.kind === "guild" ? <GuildGloryCard product={product} /> : <ProductCard product={product} index={index} />}
                       </div>
                     ))}
                   </div>
