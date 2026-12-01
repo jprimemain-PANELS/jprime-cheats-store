@@ -74,7 +74,7 @@ const COMMON = `
 html[data-design] .dz-launch{display:inline-flex!important}
 /* Mobile safety for every designed store: no sideways scrolling, media never wider than the screen, panels scroll inside the screen. */
 html[data-design],html[data-design] body{max-width:100%;overflow-x:hidden}
-html[data-design] img,html[data-design] video,html[data-design] iframe,html[data-design] canvas,html[data-design] svg{max-width:100%}
+html[data-design] img,html[data-design] video,html[data-design] iframe,html[data-design] canvas{max-width:100%}
 html[data-design] h1,html[data-design] h2,html[data-design] h3,html[data-design] p{overflow-wrap:anywhere}
 html[data-design] table{display:block;max-width:100%;overflow-x:auto}
 html[data-design] [data-slot="dialog-content"]{max-height:92dvh;overflow-y:auto;max-width:calc(100vw - 1rem)}
