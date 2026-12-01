@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Wallet } from "lucide-react";
+import { ArrowRight, User, Wallet } from "lucide-react";
 import { AuthButtons } from "@/components/auth-buttons";
 import { Brand, Frame } from "./parts";
 import { type DesignProps, ProductGrid, STATS, catIcon, catName, useCopy, useWallet } from "./shared";
@@ -12,13 +12,13 @@ export function Bloom(p: DesignProps) {
   const first = words[0] || "";
   const rest = words.slice(1).join(" ");
   return (
-    <Frame w={w}>
+    <Frame w={w} tight>
       <header className="relative z-20 mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-4 sm:px-8 md:gap-x-4 md:py-5">
         <div className="order-1 min-w-0 flex-1 md:order-1 md:flex-none"><Brand name={c.name} textClass="text-xs font-semibold uppercase tracking-[0.28em]" /></div>
         <nav className="order-2 mx-auto hidden items-center gap-9 md:flex">
           {p.categoryIds.map((id) => <button key={id} data-on={id === p.active ? "1" : "0"} onClick={() => { p.onCategory(id); p.onScroll(); }} className={`dz-bl-nav cursor-pointer ${id === p.active ? "text-white" : "text-white/55 hover:text-white"}`}>{catName(id)}</button>)}
         </nav>
-        <button onClick={p.onProfile} aria-label="Profile" className="order-2 grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--store-line)] text-xs font-bold cursor-pointer md:order-5">{(p.username || "?").slice(0, 1).toUpperCase()}</button>
+        <button onClick={p.onProfile} aria-label="Profile" className="order-2 grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--store-line)] text-xs font-bold cursor-pointer md:order-5"><User className="h-4 w-4" /></button>
         <div className="order-3 flex w-full items-center justify-between gap-2 md:contents">
           <button onClick={() => w.setOpen(true)} className="flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--store-primary)] px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-white shadow-[0_8px_26px_-8px_var(--store-primary)] cursor-pointer md:order-4 md:px-4"><Wallet className="h-3.5 w-3.5" />{w.text}</button>
           <AuthButtons className="justify-end md:order-3" />

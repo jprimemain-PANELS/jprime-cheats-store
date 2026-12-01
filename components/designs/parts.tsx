@@ -8,10 +8,10 @@ import { StoreLogo } from "@/components/store-brand-mark";
 import { WalletDialog, type WalletApi } from "./shared";
 
 /** Shared page frame for the designs: content + footer + floating support + wallet dialog. */
-export function Frame({ w, children, after }: { w: WalletApi; children: ReactNode; after?: ReactNode }) {
+export function Frame({ w, children, after, tight }: { w: WalletApi; children: ReactNode; after?: ReactNode; tight?: boolean }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <RecentActivity />
+      <RecentActivity topClass={tight ? "pt-3" : undefined} />
       {children}
       <div className="mt-auto">{after}<Footer /><FloatingSupport /></div>
       <WalletDialog w={w} />

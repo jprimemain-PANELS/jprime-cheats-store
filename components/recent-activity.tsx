@@ -200,7 +200,7 @@ function MessageRow({ title, text }: { title: string; text: string }) {
 /**
  * Live Recent Activity strip.
  */
-export function RecentActivity() {
+export function RecentActivity({ topClass = "pt-20" }: { topClass?: string } = {}) {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [status, setStatus] = useState<Status>("loading");
   const [freshKeys, setFreshKeys] = useState<Set<string>>(() => new Set());
@@ -285,7 +285,7 @@ export function RecentActivity() {
   const older = hasEvents ? events.slice(1) : [];
 
   return (
-    <section aria-label="Live recent activity" className="relative z-10 px-4 pt-20 sm:px-6 lg:px-8">
+    <section aria-label="Live recent activity" className={`relative z-10 px-4 ${topClass} sm:px-6 lg:px-8`}>
       <div className="mx-auto max-w-7xl">
         <div className="overflow-hidden rounded-xl border border-violet-500/15 bg-[#0b0714]/70 shadow-[0_8px_30px_-20px_rgba(192,38,211,0.45)] backdrop-blur-md">
           {/* Header */}
