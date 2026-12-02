@@ -76,29 +76,7 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
         {users.map((u) => (<span key={u} className="flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 py-1 pl-3 pr-1.5 text-xs font-semibold text-amber-200">{u}<button disabled={busy} onClick={() => act({ action: "remove", usernames: [u] }, `${u} is no longer VIP.`)} aria-label={`Remove ${u}`} className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/10 cursor-pointer"><X className="h-3 w-3" /></button></span>))}
       </div>
 
-      <div className="mt-5 border-t border-amber-500/20 pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold text-slate-200">VIP prices (all VIP resellers)</p>
-          <select value={product} onChange={(e) => setProduct(e.target.value)} className="max-w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100">{products.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select>
-        </div>
-        {cur && (
-          <div className="mt-3 space-y-2">
-            <div className="grid grid-cols-[1fr_90px_110px] gap-3 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500"><span>Plan</span><span className="text-right">Reseller ₹</span><span className="text-right">VIP ₹</span></div>
-            {cur.prices.map((t) => {
-              const k = `${cur.name}::${t.duration}`;
-              return (
-                <div key={k} className="grid grid-cols-[1fr_90px_110px] items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
-                  <span className="truncate text-xs font-medium text-slate-300">{t.duration}</span>
-                  <span className="text-right text-xs tabular-nums text-slate-500">{t.resellerPrice ? `₹${t.resellerPrice.replace(/[^0-9.]/g, "")}` : "—"}</span>
-                  <input type="text" inputMode="decimal" placeholder="not set" value={drafts[k] ?? (prices[k] != null ? String(prices[k]) : "")} onChange={(e) => setDrafts((d) => ({ ...d, [k]: dec(e.target.value) }))} className={box} />
-                </div>
-              );
-            })}
-            <button disabled={busy} onClick={savePrices} className="mt-2 flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save VIP prices</button>
-            <p className="text-[11px] text-slate-500">Leave a box empty to use the normal reseller price. Prices can have decimals, like 5.50.</p>
-          </div>
-        )}
-      </div>
+      <p className="mt-4 rounded-lg border border-amber-500/20 bg-black/20 px-3 py-2 text-xs text-slate-300">VIP prices for all products are in the <b className="text-amber-300">Pricing</b> tab (User · Reseller · VIP columns). To give one VIP seller a special price, use the individual section below: it always wins over the VIP price.</p>
       {msg && <p className={`mt-3 rounded-lg border px-3 py-2 text-sm ${msg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-rose-500/30 bg-rose-500/10 text-rose-300"}`}>{msg.text}</p>}
     </div>
   );

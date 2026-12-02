@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Save, AlertTriangle } from "lucide-react";
 
 export interface EditorTier {
@@ -35,27 +35,34 @@ export default function AllPricesEditor({
   products: EditorProduct[];
   onSave: (rows: PriceRow[]) => Promise<void>;
 }) {
-  const initial = useMemo(() => {
-    const map: Record<string, { retail: string; reseller: string }> = {};
-    for (const p of products)
-      for (const t of p.tiers) map[key(p.name, t.duration)] = { retail: String(t.retail), reseller: t.reseller === null ? "" : String(t.reseller) };
-    return map;
-  }, [products]);
+  // VIP prices (common for every VIP reseller) live in the VIP role; they are edited here beside User and Reseller.
+  const [vipPrices, setVipPrices] = useState<Record<string, number>>({});
+  const [vipLoaded, setVipLoaded] = useState(false);
+  useEffect(() => {
+    fetch("/api/admin/vip-role", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j?.success) setVipPrices(j.prices || {}); }).catch(() => {}).finally(() => setVipLoaded(true));
+  }, []);
 
-  const [drafts, setDrafts] = useState<Record<string, { retail: string; reseller: string }>>({});
+  const initial = useMemo(() => {
+    const map: Record<string, { retail: string; reseller: string; vip: string }> = {};
+    for (const p of products)
+      for (const t of p.tiers) { const k = key(p.name, t.duration); map[k] = { retail: String(t.retail), reseller: t.reseller === null ? "" : String(t.reseller), vip: vipPrices[k] != null ? String(vipPrices[k]) : "" }; }
+    return map;
+  }, [products, vipPrices]);
+
+  const [drafts, setDrafts] = useState<Record<string, { retail: string; reseller: string; vip: string }>>({});
   const [filter, setFilter] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const value = (k: string) => drafts[k] ?? initial[k] ?? { retail: "", reseller: "" };
+  const value = (k: string) => ({ ...(initial[k] ?? { retail: "", reseller: "", vip: "" }), ...(drafts[k] ?? {}) });
 
   const changed = useMemo(
     () =>
       Object.keys(drafts).filter((k) => {
         const a = drafts[k];
         const b = initial[k];
-        return !!b && (a.retail !== b.retail || a.reseller !== b.reseller);
+        return !!b && (a.retail !== b.retail || a.reseller !== b.reseller || a.vip !== b.vip);
       }),
     [drafts, initial]
   );
@@ -65,15 +72,24 @@ export default function AllPricesEditor({
     return q ? products.filter((p) => p.name.toLowerCase().includes(q)) : products;
   }, [products, filter]);
 
-  function setField(k: string, field: "retail" | "reseller", v: string) {
-    setDrafts((prev) => ({ ...prev, [k]: { ...(prev[k] ?? initial[k] ?? { retail: "", reseller: "" }), [field]: v } }));
+  function setField(k: string, field: "retail" | "reseller" | "vip", v: string) {
+    setDrafts((prev) => ({ ...prev, [k]: { ...(prev[k] ?? initial[k] ?? { retail: "", reseller: "", vip: "" }), [field]: v } }));
   }
+
+  // Never lose typed prices by accident.
+  useEffect(() => {
+    if (changed.length === 0) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changed.length]);
 
   async function save() {
     setError(null);
     setNotice(null);
 
     const rows: PriceRow[] = [];
+    const vipOut: Record<string, string | null> = {};
     for (const p of products) {
       for (const t of p.tiers) {
         const k = key(p.name, t.duration);
@@ -85,17 +101,25 @@ export default function AllPricesEditor({
           setError(`Invalid price for "${p.name}" / "${t.duration}".`);
           return;
         }
-        rows.push({ product_name: p.name, duration: t.duration, price_inr: retail, reseller_price: reseller });
+        const b = initial[k];
+        if (b && (d.retail !== b.retail || d.reseller !== b.reseller)) rows.push({ product_name: p.name, duration: t.duration, price_inr: retail, reseller_price: reseller });
+        if (b && d.vip !== b.vip) vipOut[`${p.name}::${t.duration}`] = d.vip.trim() === "" ? null : d.vip;
       }
     }
 
-    if (rows.length === 0) return;
+    if (rows.length === 0 && Object.keys(vipOut).length === 0) return;
 
     setSaving(true);
     try {
-      await onSave(rows);
+      if (rows.length) await onSave(rows);
+      if (Object.keys(vipOut).length) {
+        const res = await fetch("/api/admin/vip-role", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "prices", prices: vipOut }), cache: "no-store" });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || j?.success === false) throw new Error(j?.error || "VIP prices could not be saved.");
+        setVipPrices(j.prices || {});
+      }
       setDrafts({});
-      setNotice(`${rows.length} price${rows.length === 1 ? "" : "s"} saved.`);
+      setNotice(`${rows.length + Object.keys(vipOut).length} price${rows.length + Object.keys(vipOut).length === 1 ? "" : "s"} saved.`);
     } catch (e: any) {
       setError(e?.message || "Save failed.");
     } finally {
@@ -141,17 +165,18 @@ export default function AllPricesEditor({
         {shown.map((p) => (
           <div key={p.name} className="space-y-2">
             <p className="text-xs font-bold text-white">{p.name}</p>
-            <div className="grid grid-cols-[1fr_100px_100px] gap-3 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="grid grid-cols-[1fr_84px_84px_84px] gap-3 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               <span>Duration</span>
-              <span className="text-right">Retail ₹</span>
+              <span className="text-right">User ₹</span>
               <span className="text-right">Reseller ₹</span>
+              <span className="text-right text-amber-400">VIP ₹</span>
             </div>
             {p.tiers.map((t) => {
               const k = key(p.name, t.duration);
               const d = value(k);
               const dirty = changed.includes(k);
               return (
-                <div key={k} className={`grid grid-cols-[1fr_100px_100px] gap-3 items-center rounded-lg border px-3 py-2 ${dirty ? "border-emerald-500/50 bg-emerald-500/5" : "border-slate-800 bg-slate-950/50"}`}>
+                <div key={k} className={`grid grid-cols-[1fr_84px_84px_84px] gap-3 items-center rounded-lg border px-3 py-2 ${dirty ? "border-emerald-500/50 bg-emerald-500/5" : "border-slate-800 bg-slate-950/50"}`}>
                   <span className="text-xs font-medium text-slate-300 truncate">{t.duration}</span>
                   <input
                     type="text" inputMode="decimal"
@@ -165,6 +190,13 @@ export default function AllPricesEditor({
                     placeholder="—"
                     onChange={(e) => setField(k, "reseller", e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-emerald-500 placeholder-slate-600"
+                  />
+                  <input
+                    type="text" inputMode="decimal"
+                    value={d.vip}
+                    placeholder={vipLoaded ? "as reseller" : "…"}
+                    onChange={(e) => setField(k, "vip", e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))}
+                    className="w-full bg-slate-950 border border-amber-500/30 rounded-lg py-1.5 px-2 text-xs text-amber-200 text-right outline-none focus:border-amber-400 placeholder-slate-600"
                   />
                 </div>
               );
