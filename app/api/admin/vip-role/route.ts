@@ -48,6 +48,24 @@ export async function POST(request: NextRequest) {
         const gone = new Set(wanted);
         v.users = v.users.filter((u) => !gone.has(u));
       }
+    } else if (action === "clear_private" || action === "to_user") {
+      // clear_private: delete individual (private) prices  ·  to_user: reseller -> normal user (also drops VIP + private prices)
+      const db = tdb(tenantId);
+      const everyone = b?.usernames === "ALL";
+      const names: string[] = Array.isArray(b?.usernames) ? b.usernames.map((n: any) => String(n ?? "").trim()).filter(Boolean) : [];
+      if (!everyone && !names.length) return fail("Choose at least one seller.");
+      if (everyone && action === "to_user") return fail("Pick sellers one by one for this action.");
+      if (action === "to_user") {
+        const ok = new Set(await resellerNames(tenantId));
+        const bad = names.filter((n) => !ok.has(n));
+        if (bad.length) return fail(`Not a reseller: ${bad.slice(0, 5).join(", ")}`);
+        const up = await db.from("users").update({ role: "user" }).in("username", names).eq("role", "reseller");
+        if (up.error) return fail("Could not change the role.", 500);
+        const gone = new Set(names);
+        v.users = v.users.filter((u) => !gone.has(u));
+      }
+      const del = everyone ? await db.from("reseller_price_overrides").delete().not("username", "is", null) : await db.from("reseller_price_overrides").delete().in("username", names);
+      if (del.error) return fail("Could not delete the private prices.", 500);
     } else if (action === "prices") {
       const input = b?.prices && typeof b.prices === "object" ? b.prices : null;
       if (!input) return fail("Nothing to save.");

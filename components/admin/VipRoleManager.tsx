@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Crown, Loader2, Percent, Search, Trash2, Users, Wand2 } from "lucide-react";
+import { Crown, Eraser, Loader2, Percent, Search, Trash2, UserMinus, Users, Wand2 } from "lucide-react";
 
 type Tier = { duration: string; reseller: number };
 type Prod = { name: string; tiers: Tier[] };
@@ -28,6 +28,8 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
   const [keep, setKeep] = useState(true);
   const [whole, setWhole] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [gone, setGone] = useState<Record<string, boolean>>({}); // resellers just turned into normal users
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
@@ -40,12 +42,26 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
   const members = useMemo(() => new Set(users), [users]);
   const totalTiers = products.reduce((a, p) => a + p.tiers.filter((t) => t.reseller > 0).length, 0);
   const setCount = Object.keys(prices).length;
-  const list = resellers.filter((r) => (only === "all" || (only === "vip") === members.has(r.username)) && (!q.trim() || r.username.toLowerCase().includes(q.trim().toLowerCase())));
+  const pickedNames = Object.keys(picked).filter((n) => picked[n] && !gone[n]);
+  const list = resellers.filter((r) => !gone[r.username] && (only === "all" || (only === "vip") === members.has(r.username)) && (!q.trim() || r.username.toLowerCase().includes(q.trim().toLowerCase())));
 
   async function act(body: unknown, ok: string) {
     setBusy(true); setMsg(null);
     try { const j = await call("/api/admin/vip-role", body); setUsers(j.users || []); setPrices(j.prices || {}); setMsg({ ok: true, text: ok }); }
     catch (e: any) { setMsg({ ok: false, text: e?.message || "Failed." }); }
+    finally { setBusy(false); }
+  }
+
+  async function bulk(kind: "remove" | "clear_private" | "to_user", text: string, done: string) {
+    if (!pickedNames.length || !confirm(text)) return;
+    const names = [...pickedNames];
+    setBusy(true); setMsg(null);
+    try {
+      const j = await call("/api/admin/vip-role", { action: kind, usernames: names });
+      setUsers(j.users || []); setPrices(j.prices || {});
+      if (kind === "to_user") setGone((g) => ({ ...g, ...Object.fromEntries(names.map((n) => [n, true])) }));
+      setPicked({}); setMsg({ ok: true, text: done });
+    } catch (e: any) { setMsg({ ok: false, text: e?.message || "Failed." }); }
     finally { setBusy(false); }
   }
 
@@ -85,15 +101,24 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
         <div className="mt-3 max-h-64 space-y-1.5 overflow-y-auto pr-1">
           {list.length === 0 && <p className="py-4 text-center text-xs text-slate-500">No sellers found.</p>}
           {list.map((r) => { const vip = members.has(r.username); return (
-            <div key={r.username} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
-              <span className="min-w-0"><b className="block truncate text-sm text-slate-100">{r.username}</b>{r.email && <span className="block truncate text-[11px] text-slate-500">{r.email}</span>}</span>
+            <div key={r.username} className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 ${picked[r.username] ? "border-amber-400/60 bg-amber-400/5" : "border-slate-800 bg-slate-950/50"}`}>
+              <input type="checkbox" checked={!!picked[r.username]} onChange={(e) => setPicked((p) => ({ ...p, [r.username]: e.target.checked }))} className="h-4 w-4 shrink-0 accent-amber-400 cursor-pointer" aria-label={`Select ${r.username}`} />
+              <span className="min-w-0 flex-1"><b className="block truncate text-sm text-slate-100">{r.username}</b>{r.email && <span className="block truncate text-[11px] text-slate-500">{r.email}</span>}</span>
               <button disabled={busy} onClick={() => act({ action: vip ? "remove" : "add", usernames: [r.username] }, vip ? `${r.username} is no longer VIP.` : `${r.username} is now VIP.`)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer ${vip ? "bg-amber-400 text-black" : "border border-slate-600 text-slate-300 hover:border-amber-400"}`}><Crown className="h-3.5 w-3.5" />{vip ? "VIP" : "Make VIP"}</button>
             </div>
           ); })}
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-700/70 bg-black/20 p-2.5">
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer"><input type="checkbox" className="h-4 w-4 accent-amber-400" checked={list.length > 0 && list.every((r) => picked[r.username])} onChange={(e) => setPicked(e.target.checked ? Object.fromEntries(list.map((r) => [r.username, true])) : {})} />Select all shown</label>
+          <span className="text-xs font-bold text-amber-300">{pickedNames.length} selected</span>
+          <button disabled={busy || !pickedNames.length} onClick={() => bulk("remove", `Remove VIP from ${pickedNames.length} seller(s)? They stay resellers and pay the normal reseller price.`, "VIP removed. They are normal resellers again.")} className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 px-3 py-1.5 text-xs font-bold text-amber-300 cursor-pointer disabled:opacity-40"><Crown className="h-3.5 w-3.5" />VIP → Reseller</button>
+          <button disabled={busy || !pickedNames.length} onClick={() => bulk("clear_private", `Delete the private prices of ${pickedNames.length} seller(s)? They go back to the VIP / reseller price.`, "Private prices deleted for the selected sellers.")} className="flex items-center gap-1.5 rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-bold text-slate-200 cursor-pointer disabled:opacity-40"><Eraser className="h-3.5 w-3.5" />Delete private prices</button>
+          <button disabled={busy || !pickedNames.length} onClick={() => bulk("to_user", `Make ${pickedNames.length} seller(s) NORMAL USERS? They lose reseller + VIP prices and their private prices are deleted. Their wallet and history stay.`, "Selected sellers are now normal users.")} className="flex items-center gap-1.5 rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-bold text-rose-300 cursor-pointer disabled:opacity-40"><UserMinus className="h-3.5 w-3.5" />Reseller → User</button>
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <button disabled={busy} onClick={() => { if (confirm(`Make all ${resellers.length} resellers VIP?`)) act({ action: "add", usernames: "ALL" }, "All resellers are now VIP."); }} className="rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-bold text-amber-300 cursor-pointer disabled:opacity-50">Make ALL VIP</button>
-          <button disabled={busy || !users.length} onClick={() => { if (confirm("Remove VIP from everyone? (VIP prices stay saved.)")) act({ action: "remove", usernames: users }, "VIP removed from everyone."); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 cursor-pointer disabled:opacity-50">Remove ALL</button>
+          <button disabled={busy || !users.length} onClick={() => { if (confirm("Remove VIP from everyone? (VIP prices stay saved.)")) act({ action: "remove", usernames: users }, "VIP removed from everyone."); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 cursor-pointer disabled:opacity-50">Remove ALL VIP</button>
+          <button disabled={busy} onClick={() => { if (confirm("Delete the private prices of EVERY seller with one click? Everyone goes back to the VIP / reseller price. This cannot be undone.")) act({ action: "clear_private", usernames: "ALL" }, "All private prices of all sellers deleted."); }} className="flex items-center gap-1.5 rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-bold text-rose-300 cursor-pointer disabled:opacity-50"><Eraser className="h-3.5 w-3.5" />Delete ALL private prices (every seller)</button>
         </div>
       </div>
 
