@@ -50,6 +50,7 @@ import CouponManager from "@/components/admin/CouponManager";
 import AllPricesEditor from "@/components/admin/AllPricesEditor";
 import VipPriceManager from "@/components/admin/VipPriceManager";
 import VipRoleManager from "@/components/admin/VipRoleManager";
+import CopyPricesPanel from "@/components/admin/CopyPricesPanel";
 import GatewayManager from "@/components/admin/GatewayManager";
 import TelegramManager from "@/components/admin/TelegramManager";
 import CoAdminManager from "@/components/admin/CoAdminManager";
@@ -1303,6 +1304,18 @@ export default function AdminPage() {
                       </div>
                       );
                     })}
+                    <CopyPricesPanel
+                      source={priceProduct.name}
+                      tiers={priceProduct.prices.map((tier: PriceTier) => ({
+                        duration: tier.duration,
+                        retail: priceDrafts[tier.duration]?.priceINR ?? "",
+                        reseller: priceDrafts[tier.duration]?.resellerPrice ?? "",
+                        vip: vipDrafts[tier.duration] ?? (vipPrices[`${priceProduct.name}::${tier.duration}`] != null ? String(vipPrices[`${priceProduct.name}::${tier.duration}`]) : ""),
+                      }))}
+                      targets={allProducts.map((p) => ({ name: p.name, durations: p.prices.map((t: PriceTier) => t.duration) }))}
+                      save={async (rows) => { await adminPost({ action: "save_prices", rows }); }}
+                      onDone={() => { loadDashboard(); fetch("/api/admin/vip-role", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j?.success) setVipPrices(j.prices || {}); }).catch(() => {}); }}
+                    />
                   </div>
                 )}
               </SectionCard>
