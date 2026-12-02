@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import PrivateCopyPanel from "@/components/admin/PrivateCopyPanel";
 import { Crown, Loader2, Save, Trash2, AlertTriangle, ChevronDown, Copy, Plus, X } from "lucide-react";
 
 interface ResellerOption {
@@ -607,6 +608,16 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
                 </div>
               ))}
             </div>
+          )}
+          {username && !loadingRows && (
+            <PrivateCopyPanel
+              username={username}
+              products={products.map((p) => ({ name: p.name, durations: p.prices.map((t) => t.duration) }))}
+              rows={rows}
+              defaultSource={selectedProduct?.name ?? ""}
+              request={adminRequest}
+              onSaved={(r) => setRows(r)}
+            />
           )}
         </div>
 
