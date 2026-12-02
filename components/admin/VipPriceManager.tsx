@@ -259,8 +259,8 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
     if (!username || !copyFrom || copyFrom === username) return;
 
     const message = replaceAll
-      ? `Replace ALL of @${username}'s custom prices with @${copyFrom}'s prices?`
-      : `Copy @${copyFrom}'s prices to @${username}? (Same product + duration are overwritten, other prices stay.)`;
+      ? `Replace ALL of @${username}'s PRIVATE prices with @${copyFrom}'s private prices? (VIP and reseller prices are not touched.)`
+      : `Copy @${copyFrom}'s PRIVATE prices to @${username}? (Same product + duration are overwritten, other private prices stay. VIP and reseller prices are not touched.)`;
     if (!confirm(message)) return;
 
     setSaving(true);
@@ -272,7 +272,7 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
       const sourceRows: VipRow[] = source.prices || [];
 
       if (sourceRows.length === 0) {
-        setError(`@${copyFrom} has no custom prices to copy.`);
+        setError(`@${copyFrom} has no private prices to copy.`);
         return;
       }
 
@@ -297,7 +297,7 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
       });
 
       setRows(result.prices || []);
-      setNotice(`Copied ${sourceRows.length} price(s) from @${copyFrom} to @${username}.`);
+      setNotice(`Copied ${sourceRows.length} private price(s) from @${copyFrom} to @${username}.`);
     } catch (err: any) {
       setError(err?.message || "Failed to copy prices.");
     } finally {
@@ -451,7 +451,7 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
               {username && resellers.length > 1 && (
                 <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
                   <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                    <Copy className="h-3.5 w-3.5" /> Copy prices from another reseller
+                    <Copy className="h-3.5 w-3.5" /> Copy PRIVATE prices from another seller
                   </label>
                   <div className="relative">
                     <select
