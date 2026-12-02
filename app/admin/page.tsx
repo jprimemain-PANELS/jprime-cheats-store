@@ -299,6 +299,12 @@ export default function AdminPage() {
   const [priceProduct, setPriceProduct] = useState<Product | null>(null);
   const [priceDrafts, setPriceDrafts] = useState<Record<string, { priceINR: string; resellerPrice: string }>>({});
   const [isSavingPrices, setIsSavingPrices] = useState(false);
+  // VIP prices (common for all VIP resellers) shown beside User / Reseller in the one-product editor.
+  const [vipPrices, setVipPrices] = useState<Record<string, number>>({});
+  const [vipDrafts, setVipDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    fetch("/api/admin/vip-role", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j?.success) setVipPrices(j.prices || {}); }).catch(() => {});
+  }, []);
   const [pricingMode, setPricingMode] = useState<"one" | "all" | "coupons">("one");
   const [priceError, setPriceError] = useState<string | null>(null);
   const [priceSavedAt, setPriceSavedAt] = useState<number | null>(null);
@@ -505,6 +511,7 @@ export default function AdminPage() {
     // Always build the drafts from the latest known overrides, so the currently
     // saved price (not just the hard-coded base price) shows up immediately.
     setPriceDrafts(buildDraftsFromOverrides(found, priceOverrides));
+    setVipDrafts({});
   }
 
   async function handleSavePrices() {
@@ -524,6 +531,19 @@ export default function AdminPage() {
         .filter((r) => !isNaN(r.price_inr));
 
       await adminPost({ action: "save_prices", rows });
+
+      const vipOut: Record<string, string | null> = {};
+      for (const [duration, v] of Object.entries(vipDrafts)) {
+        const k = `${priceProduct.name}::${duration}`;
+        if (v !== (vipPrices[k] != null ? String(vipPrices[k]) : "")) vipOut[k] = v.trim() === "" ? null : v;
+      }
+      if (Object.keys(vipOut).length) {
+        const res = await fetch("/api/admin/vip-role", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "prices", prices: vipOut }), cache: "no-store" });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || j?.success === false) throw new Error(j?.error || "VIP prices could not be saved.");
+        setVipPrices(j.prices || {});
+        setVipDrafts({});
+      }
 
       // Re-pull from the DB so what's on screen always matches what's actually saved,
       // instead of trusting local state alone.
@@ -1232,15 +1252,16 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-[1fr_100px_100px] gap-3 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <div className="grid grid-cols-[1fr_84px_84px_84px] gap-3 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       <span>Duration</span>
-                      <span className="text-right">Retail ₹</span>
+                      <span className="text-right">User ₹</span>
                       <span className="text-right">Reseller ₹</span>
+                      <span className="text-right text-amber-400">VIP ₹</span>
                     </div>
                     {priceProduct.prices.map((tier: PriceTier) => {
                       const live = resolvePrice(priceOverrides, priceProduct.name, tier.duration, tier);
                       return (
-                      <div key={tier.duration} className="grid grid-cols-[1fr_100px_100px] gap-3 items-center bg-slate-950/50 border border-slate-800 rounded-lg px-3 py-2.5">
+                      <div key={tier.duration} className="grid grid-cols-[1fr_84px_84px_84px] gap-3 items-center bg-slate-950/50 border border-slate-800 rounded-lg px-3 py-2.5">
                         <div className="min-w-0">
                           <span className="text-xs font-medium text-slate-300 block">{tier.duration}</span>
                           <span className="text-[10px] text-slate-500">
@@ -1251,26 +1272,33 @@ export default function AdminPage() {
                           </span>
                         </div>
                         <input
-                          type="number"
+                          type="text" inputMode="decimal"
                           value={priceDrafts[tier.duration]?.priceINR ?? ""}
                           onChange={(e) =>
                             setPriceDrafts((prev) => ({
                               ...prev,
-                              [tier.duration]: { ...prev[tier.duration], priceINR: e.target.value },
+                              [tier.duration]: { ...prev[tier.duration], priceINR: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") },
                             }))
                           }
                           className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-emerald-500"
                         />
                         <input
-                          type="number"
+                          type="text" inputMode="decimal"
                           value={priceDrafts[tier.duration]?.resellerPrice ?? ""}
                           onChange={(e) =>
                             setPriceDrafts((prev) => ({
                               ...prev,
-                              [tier.duration]: { ...prev[tier.duration], resellerPrice: e.target.value },
+                              [tier.duration]: { ...prev[tier.duration], resellerPrice: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") },
                             }))
                           }
                           className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-emerald-500"
+                        />
+                        <input
+                          type="text" inputMode="decimal"
+                          placeholder="as reseller"
+                          value={vipDrafts[tier.duration] ?? (vipPrices[`${priceProduct.name}::${tier.duration}`] != null ? String(vipPrices[`${priceProduct.name}::${tier.duration}`]) : "")}
+                          onChange={(e) => setVipDrafts((prev) => ({ ...prev, [tier.duration]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") }))}
+                          className="w-full bg-slate-950 border border-amber-500/30 rounded-lg py-1.5 px-2 text-xs text-amber-200 text-right outline-none focus:border-amber-400 placeholder-slate-600"
                         />
                       </div>
                       );

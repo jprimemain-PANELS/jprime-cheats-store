@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Crown, Loader2, Save, UserPlus, X } from "lucide-react";
+import { Crown, Loader2, Percent, Search, Trash2, Users, Wand2 } from "lucide-react";
 
-type Tier = { duration: string; resellerPrice: string };
-type Prod = { name: string; prices: Tier[] };
+type Tier = { duration: string; reseller: number };
+type Prod = { name: string; tiers: Tier[] };
+const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(",", ".").replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? n : 0; };
+const money = (n: number) => String(Math.round((n + Number.EPSILON) * 100) / 100);
 const dec = (v: string) => v.replace(",", ".").replace(/[^0-9.]/g, "");
 
 async function call(path: string, body?: unknown) {
@@ -14,70 +16,109 @@ async function call(path: string, body?: unknown) {
   return j;
 }
 
-/** VIP role: promote resellers to VIP once, set the common VIP prices once. Individual prices (below) still override per reseller. */
-export default function VipRoleManager({ resellers }: { resellers: { username: string }[] }) {
+/** VIP hub: who is VIP, one-click VIP prices for every product, and a summary. Exact prices per product are in the Pricing tab; one seller's special prices are in the section below. */
+export default function VipRoleManager({ resellers }: { resellers: { username: string; email?: string }[] }) {
   const [users, setUsers] = useState<string[]>([]);
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [products, setProducts] = useState<Prod[]>([]);
-  const [pick, setPick] = useState("");
-  const [product, setProduct] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState<"all" | "vip" | "normal">("all");
+  const [mode, setMode] = useState<"percent" | "flat">("percent");
+  const [amount, setAmount] = useState("10");
+  const [keep, setKeep] = useState(true);
+  const [whole, setWhole] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     call("/api/admin/vip-role").then((j) => { setUsers(j.users || []); setPrices(j.prices || {}); }).catch((e) => setMsg({ ok: false, text: e.message }));
     call("/api/admin/catalog").then((j) => {
-      const list: Prod[] = (j.products || []).map((r: any) => ({ name: String(r?.data?.name || r?.name || ""), prices: Array.isArray(r?.data?.prices) ? r.data.prices.map((t: any) => ({ duration: String(t?.duration || ""), resellerPrice: String(t?.resellerPrice || "") })) : [] })).filter((p: Prod) => p.name && p.prices.length);
-      setProducts(list); if (list[0]) setProduct(list[0].name);
+      setProducts((j.products || []).map((r: any) => ({ name: String(r?.data?.name || r?.name || ""), tiers: Array.isArray(r?.data?.prices) ? r.data.prices.map((t: any) => ({ duration: String(t?.duration || ""), reseller: num(t?.resellerPrice) })) : [] })).filter((p: Prod) => p.name && p.tiers.length));
     }).catch(() => {});
   }, []);
 
-  const cur = products.find((p) => p.name === product);
   const members = useMemo(() => new Set(users), [users]);
-  const addable = resellers.filter((r) => !members.has(r.username));
+  const totalTiers = products.reduce((a, p) => a + p.tiers.filter((t) => t.reseller > 0).length, 0);
+  const setCount = Object.keys(prices).length;
+  const list = resellers.filter((r) => (only === "all" || (only === "vip") === members.has(r.username)) && (!q.trim() || r.username.toLowerCase().includes(q.trim().toLowerCase())));
 
   async function act(body: unknown, ok: string) {
     setBusy(true); setMsg(null);
-    try { const j = await call("/api/admin/vip-role", body); setUsers(j.users || []); setPrices(j.prices || {}); setMsg({ ok: true, text: ok }); return true; }
-    catch (e: any) { setMsg({ ok: false, text: e?.message || "Failed." }); return false; }
+    try { const j = await call("/api/admin/vip-role", body); setUsers(j.users || []); setPrices(j.prices || {}); setMsg({ ok: true, text: ok }); }
+    catch (e: any) { setMsg({ ok: false, text: e?.message || "Failed." }); }
     finally { setBusy(false); }
   }
 
-  async function savePrices() {
-    if (!cur) return;
-    const out: Record<string, string | null> = {};
-    for (const t of cur.prices) {
-      const k = `${cur.name}::${t.duration}`;
-      if (drafts[k] === undefined) continue;
-      out[k] = drafts[k].trim() === "" ? null : drafts[k];
+  // Preview of the one-click VIP prices.
+  const plan = useMemo(() => {
+    const a = num(amount);
+    const out: Record<string, number> = {};
+    if (a <= 0) return out;
+    for (const p of products) for (const t of p.tiers) {
+      if (t.reseller <= 0) continue;
+      const k = `${p.name}::${t.duration}`;
+      if (keep && prices[k] != null) continue;
+      let v = mode === "percent" ? t.reseller * (1 - a / 100) : t.reseller - a;
+      v = whole ? Math.round(v) : Math.round(v * 100) / 100;
+      if (v >= 1 && v < t.reseller) out[k] = v;
     }
-    if (!Object.keys(out).length) return setMsg({ ok: false, text: "Change a price first." });
-    if (await act({ action: "prices", prices: out }, "VIP prices saved for every VIP reseller.")) setDrafts((d) => { const n = { ...d }; for (const k of Object.keys(out)) delete n[k]; return n; });
-  }
+    return out;
+  }, [products, prices, amount, mode, keep, whole]);
 
-  const box = "w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-right text-xs text-slate-100 outline-none focus:border-amber-500";
+  const card = "rounded-2xl border border-amber-500/25 bg-amber-500/[0.04] p-4 sm:p-5";
+  const input = "rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-amber-500";
   return (
-    <div className="mb-6 rounded-2xl border border-amber-500/30 bg-amber-500/[0.04] p-4 sm:p-5">
-      <h3 className="flex items-center gap-2 text-base font-bold text-amber-300"><Crown className="h-5 w-5" />VIP role</h3>
-      <p className="mt-1 text-xs text-slate-400">Promote resellers to VIP once, then set the VIP prices once for all of them. A reseller&apos;s own price in the section below still wins, so you can adjust anyone individually.</p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <select value={pick} onChange={(e) => setPick(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100">
-          <option value="">Choose a reseller to make VIP…</option>
-          {addable.map((r) => <option key={r.username} value={r.username}>{r.username}</option>)}
-        </select>
-        <button disabled={busy || !pick} onClick={async () => { if (await act({ action: "add", usernames: [pick] }, `${pick} is now VIP.`)) setPick(""); }} className="flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-sm font-bold text-black disabled:opacity-50 cursor-pointer"><UserPlus className="h-4 w-4" />Make VIP</button>
-        <button disabled={busy || !addable.length} onClick={() => { if (confirm(`Make all ${addable.length} remaining resellers VIP?`)) act({ action: "add", usernames: "ALL" }, "All resellers are now VIP."); }} className="rounded-lg border border-amber-400/50 px-3 py-2 text-sm font-bold text-amber-300 disabled:opacity-50 cursor-pointer">Make ALL resellers VIP</button>
+    <div className="mb-6 space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        {[[Users, "VIP sellers", String(users.length)], [Crown, "VIP prices set", `${Object.keys(prices).filter((k) => products.some((p) => p.tiers.some((t) => `${p.name}::${t.duration}` === k))).length}/${totalTiers || "…"}`], [Percent, "Total prices saved", String(setCount)]].map(([Icon, label, val]: any) => (
+          <div key={label} className={card + " !p-3 text-center"}><Icon className="mx-auto h-4 w-4 text-amber-300" /><p className="mt-1 text-xl font-extrabold text-white">{val}</p><p className="text-[10px] uppercase tracking-wider text-slate-400">{label}</p></div>
+        ))}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        {users.length === 0 && <span className="text-xs text-slate-500">No VIP resellers yet.</span>}
-        {users.map((u) => (<span key={u} className="flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 py-1 pl-3 pr-1.5 text-xs font-semibold text-amber-200">{u}<button disabled={busy} onClick={() => act({ action: "remove", usernames: [u] }, `${u} is no longer VIP.`)} aria-label={`Remove ${u}`} className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/10 cursor-pointer"><X className="h-3 w-3" /></button></span>))}
+      <div className={card}>
+        <h3 className="flex items-center gap-2 text-base font-bold text-amber-300"><Users className="h-5 w-5" />1 · Choose VIP sellers</h3>
+        <p className="mt-1 text-xs text-slate-400">Tap a seller to make them VIP or take it away. VIP sellers see &quot;VIP Seller&quot; in their profile and pay the VIP price.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[160px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search seller…" className={`${input} w-full pl-9`} /></div>
+          {(["all", "vip", "normal"] as const).map((m) => <button key={m} onClick={() => setOnly(m)} className={`rounded-full border px-3 py-1.5 text-xs font-bold cursor-pointer ${only === m ? "border-amber-400 bg-amber-400 text-black" : "border-slate-700 text-slate-300"}`}>{m === "all" ? "All" : m === "vip" ? "VIP only" : "Not VIP"}</button>)}
+        </div>
+        <div className="mt-3 max-h-64 space-y-1.5 overflow-y-auto pr-1">
+          {list.length === 0 && <p className="py-4 text-center text-xs text-slate-500">No sellers found.</p>}
+          {list.map((r) => { const vip = members.has(r.username); return (
+            <div key={r.username} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
+              <span className="min-w-0"><b className="block truncate text-sm text-slate-100">{r.username}</b>{r.email && <span className="block truncate text-[11px] text-slate-500">{r.email}</span>}</span>
+              <button disabled={busy} onClick={() => act({ action: vip ? "remove" : "add", usernames: [r.username] }, vip ? `${r.username} is no longer VIP.` : `${r.username} is now VIP.`)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer ${vip ? "bg-amber-400 text-black" : "border border-slate-600 text-slate-300 hover:border-amber-400"}`}><Crown className="h-3.5 w-3.5" />{vip ? "VIP" : "Make VIP"}</button>
+            </div>
+          ); })}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button disabled={busy} onClick={() => { if (confirm(`Make all ${resellers.length} resellers VIP?`)) act({ action: "add", usernames: "ALL" }, "All resellers are now VIP."); }} className="rounded-lg border border-amber-400/50 px-3 py-2 text-xs font-bold text-amber-300 cursor-pointer disabled:opacity-50">Make ALL VIP</button>
+          <button disabled={busy || !users.length} onClick={() => { if (confirm("Remove VIP from everyone? (VIP prices stay saved.)")) act({ action: "remove", usernames: users }, "VIP removed from everyone."); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 cursor-pointer disabled:opacity-50">Remove ALL</button>
+        </div>
       </div>
 
-      <p className="mt-4 rounded-lg border border-amber-500/20 bg-black/20 px-3 py-2 text-xs text-slate-300">VIP prices for all products are in the <b className="text-amber-300">Pricing</b> tab (User · Reseller · VIP columns). To give one VIP seller a special price, use the individual section below: it always wins over the VIP price.</p>
-      {msg && <p className={`mt-3 rounded-lg border px-3 py-2 text-sm ${msg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-rose-500/30 bg-rose-500/10 text-rose-300"}`}>{msg.text}</p>}
+      <div className={card}>
+        <h3 className="flex items-center gap-2 text-base font-bold text-amber-300"><Wand2 className="h-5 w-5" />2 · Quick VIP prices for every product</h3>
+        <p className="mt-1 text-xs text-slate-400">Fill all VIP prices in one tap from the reseller price. Then fine-tune any product in the <b className="text-slate-200">Pricing</b> tab (VIP column).</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+          <span>VIP price = reseller price</span>
+          <select value={mode} onChange={(e) => setMode(e.target.value as any)} className={input}><option value="percent">minus %</option><option value="flat">minus ₹</option></select>
+          <input value={amount} onChange={(e) => setAmount(dec(e.target.value))} inputMode="decimal" className={`${input} w-20 text-right`} />
+          <span>{mode === "percent" ? "%" : "₹"}</span>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
+          <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />Keep VIP prices I already set</label>
+          <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />Round to whole rupees</label>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button disabled={busy || !Object.keys(plan).length} onClick={() => { if (confirm(`Set ${Object.keys(plan).length} VIP prices?`)) act({ action: "prices", prices: plan }, `${Object.keys(plan).length} VIP prices saved.`); }} className="flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-black cursor-pointer disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}Apply to {Object.keys(plan).length} prices</button>
+          <button disabled={busy || !setCount} onClick={() => { if (confirm("Delete ALL VIP prices? VIP sellers will pay the normal reseller price.")) act({ action: "prices", prices: Object.fromEntries(Object.keys(prices).map((k) => [k, null])) }, "All VIP prices cleared."); }} className="flex items-center gap-2 rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-bold text-rose-300 cursor-pointer disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />Clear all VIP prices</button>
+        </div>
+        {Object.keys(plan).length > 0 && (() => { const [k, v] = Object.entries(plan)[0]; return <p className="mt-2 text-[11px] text-slate-500">Example: {k.replace("::", " · ")} → ₹{money(v)}</p>; })()}
+      </div>
+
+      <p className="px-1 text-xs text-slate-400">3 · A special price for ONE seller (lower than VIP, from a DM)? Use the section below: it always wins over the VIP price.</p>
+      {msg && <p className={`rounded-lg border px-3 py-2 text-sm ${msg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-rose-500/30 bg-rose-500/10 text-rose-300"}`}>{msg.text}</p>}
     </div>
   );
 }
