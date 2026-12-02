@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Crown, Loader2, Save, Trash2, AlertTriangle, ChevronDown, Copy } from "lucide-react";
+import { Crown, Loader2, Save, Trash2, AlertTriangle, ChevronDown, Copy, Plus, X } from "lucide-react";
 
 interface ResellerOption {
   username: string;
@@ -65,6 +65,27 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
   // "product" = the original one-product editor, "all" = every product + duration on one screen.
   const [mode, setMode] = useState<"product" | "all">("product");
   const [gridDrafts, setGridDrafts] = useState<Record<string, string>>({});
+  // VIP role (members + common VIP prices) and which private-price boxes the admin opened with "+".
+  const [vip, setVip] = useState<{ users: string[]; prices: Record<string, number> }>({ users: [], prices: {} });
+  const [openBoxes, setOpenBoxes] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    fetch("/api/admin/vip-role", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j?.success) setVip({ users: j.users || [], prices: j.prices || {} }); }).catch(() => {});
+  }, []);
+  const isVipSeller = !!username && vip.users.includes(username);
+  const vipOf = (name: string, duration: string) => vip.prices[`${name}::${duration}`];
+  const colHead = "grid grid-cols-[1fr_62px_62px_120px] gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500";
+  const rowCls = "grid grid-cols-[1fr_62px_62px_120px] gap-2 items-center rounded-lg border px-3 py-2";
+  /** Private price cell: a "+" until the admin adds a price; then a box with a small x that removes it (seller goes back to the VIP / reseller price). */
+  function privateCell(k: string, value: string, onChange: (v: string) => void) {
+    const shown = value !== "" || openBoxes[k];
+    if (!shown) return <button type="button" onClick={() => setOpenBoxes((o) => ({ ...o, [k]: true }))} title="Add a private price" className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-dashed border-amber-500/50 text-amber-300 hover:bg-amber-500/10 cursor-pointer"><Plus className="h-4 w-4" /></button>;
+    return (
+      <div className="relative">
+        <input autoFocus={value === ""} type="text" inputMode="decimal" placeholder="private ₹" value={value} onChange={(e) => onChange(e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))} className="w-full rounded-lg border border-amber-500/50 bg-slate-950 py-1.5 pl-2 pr-6 text-right text-xs text-amber-200 outline-none focus:border-amber-400 placeholder-slate-600" />
+        <button type="button" onClick={() => { onChange(""); setOpenBoxes((o) => ({ ...o, [k]: false })); }} title="Remove the private price" className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-rose-500 text-white cursor-pointer"><X className="h-2.5 w-2.5" /></button>
+      </div>
+    );
+  }
   const [gridFilter, setGridFilter] = useState("");
   const [copyFrom, setCopyFrom] = useState("");
 
@@ -209,7 +230,7 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
           setError(`Invalid price for "${p.name}" / "${tier.duration}".`);
           return;
         }
-        prices.push({ product_name: p.name, duration: tier.duration, reseller_price: Math.round(value) });
+        prices.push({ product_name: p.name, duration: tier.duration, reseller_price: Math.round((value + Number.EPSILON) * 100) / 100 });
       }
     }
 
@@ -312,7 +333,7 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
       prices.push({
         product_name: selectedProduct.name,
         duration: tier.duration,
-        reseller_price: Math.round(value),
+        reseller_price: Math.round((value + Number.EPSILON) * 100) / 100,
       });
     }
 
@@ -550,27 +571,19 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
                 {gridProducts.map((p) => (
                   <div key={p.id || p.name} className="space-y-2">
                     <p className="text-xs font-bold text-white">{p.name}</p>
+                    <div className={colHead}><span>Duration</span><span className="text-right">Reseller</span><span className="text-right text-amber-400">VIP</span><span className="text-right">Private</span></div>
                     {p.prices.map((tier) => {
                       const k = keyOf(p.name, tier.duration);
                       const dirty = (gridDrafts[k] ?? "").trim() !== savedPrice(p.name, tier.duration);
                       return (
                         <div
                           key={k}
-                          className={`grid grid-cols-[1fr_100px_110px] gap-3 items-center rounded-lg border px-3 py-2 ${
-                            dirty ? "border-amber-500/50 bg-amber-500/5" : "border-slate-800 bg-slate-950/50"
-                          }`}
+                          className={`${rowCls} ${dirty ? "border-amber-500/50 bg-amber-500/5" : "border-slate-800 bg-slate-950/50"}`}
                         >
                           <span className="text-xs font-medium text-slate-300 min-w-0 truncate">{tier.duration}</span>
-                          <span className="text-xs text-slate-500 text-right tabular-nums">
-                            {tier.resellerPrice ? `₹${tier.resellerPrice}` : "—"}
-                          </span>
-                          <input
-                            type="text" inputMode="decimal"
-                            placeholder="common"
-                            value={gridDrafts[k] ?? ""}
-                            onChange={(e) => setGridDrafts((prev) => ({ ...prev, [k]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") }))}
-                            className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-amber-500 placeholder-slate-600"
-                          />
+                          <span className="text-xs text-slate-400 text-right tabular-nums">{tier.resellerPrice ? `₹${tier.resellerPrice}` : "—"}</span>
+                          <span className={`text-xs text-right tabular-nums ${isVipSeller ? "text-amber-300" : "text-slate-600"}`}>{vipOf(p.name, tier.duration) != null ? `₹${vipOf(p.name, tier.duration)}` : "—"}</span>
+                          {privateCell(k, gridDrafts[k] ?? "", (v) => setGridDrafts((prev) => ({ ...prev, [k]: v })))}
                         </div>
                       );
                     })}
@@ -583,30 +596,14 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
             <p className="text-xs text-slate-500 py-8 text-center">Select a product to set this reseller's prices.</p>
           ) : (
             <div className="space-y-3">
-              <div className="grid grid-cols-[1fr_120px_120px] gap-3 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                <span>Duration</span>
-                <span className="text-right">Common ₹</span>
-                <span className="text-right">VIP ₹</span>
-              </div>
+              <div className={colHead}><span>Duration</span><span className="text-right">Reseller</span><span className="text-right text-amber-400">VIP</span><span className="text-right">Private</span></div>
 
               {selectedProduct.prices.map((tier) => (
-                <div
-                  key={tier.duration}
-                  className="grid grid-cols-[1fr_120px_120px] gap-3 items-center bg-slate-950/50 border border-slate-800 rounded-lg px-3 py-2.5"
-                >
+                <div key={tier.duration} className={`${rowCls} border-slate-800 bg-slate-950/50`}>
                   <span className="text-xs font-medium text-slate-300 min-w-0 truncate">{tier.duration}</span>
-                  <span className="text-xs text-slate-500 text-right tabular-nums">
-                    {tier.resellerPrice ? `₹${tier.resellerPrice}` : "—"}
-                  </span>
-                  <input
-                    type="text" inputMode="decimal"
-                    placeholder="common"
-                    value={drafts[tier.duration] ?? ""}
-                    onChange={(e) =>
-                      setDrafts((prev) => ({ ...prev, [tier.duration]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") }))
-                    }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-100 text-right outline-none focus:border-amber-500 placeholder-slate-600"
-                  />
+                  <span className="text-xs text-slate-400 text-right tabular-nums">{tier.resellerPrice ? `₹${tier.resellerPrice}` : "—"}</span>
+                  <span className={`text-xs text-right tabular-nums ${isVipSeller ? "text-amber-300" : "text-slate-600"}`}>{vipOf(selectedProduct.name, tier.duration) != null ? `₹${vipOf(selectedProduct.name, tier.duration)}` : "—"}</span>
+                  {privateCell(`one::${selectedProduct.name}::${tier.duration}`, drafts[tier.duration] ?? "", (v) => setDrafts((prev) => ({ ...prev, [tier.duration]: v })))}
                 </div>
               ))}
             </div>
