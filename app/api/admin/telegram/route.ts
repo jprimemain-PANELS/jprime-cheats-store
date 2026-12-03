@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, rateLimit, isOwnerAdmin } from "@/lib/auth";
 import { tdb } from "@/lib/tenant-db";
 import { addDemoSale } from "@/lib/demo-sales";
+import { getTrustedQuote } from "@/lib/pricing";
+import { getBalance } from "@/lib/wallet";
+import { isVipUser, loadVipRole } from "@/lib/vip-role";
 import {
   detectTelegramChats,
   getTelegramAdminView,
@@ -80,12 +83,21 @@ export async function POST(request: NextRequest) {
       if (!/^[A-Za-z0-9_. -]{2,40}$/.test(username)) return fail("Enter a username (2-40 letters or numbers).");
       if (!duration) return fail("Choose a duration.");
       if (!fakeKey) return fail("Enter a fake key.");
-      // price only for display (read-only lookup of the catalog)
+      // Price = what a real customer would pay NOW (Pricing tab, reseller / VIP / private price). Read-only.
       let amount = 0;
-      const row = await tdb(auth.tenant.id).from("products_catalog").select("data").eq("name", product).maybeSingle();
-      const tier = ((row.data as any)?.data?.prices || []).find((t: any) => String(t?.duration) === duration);
-      if (tier) amount = Number(tier.priceINR) || 0;
-      const result = await sendDemoSale(String(body?.id || ""), { username, product, duration, amount, method: "Wallet", reseller, key: fakeKey, tenantId: auth.tenant.id });
+      const quote = await getTrustedQuote({ tenantId: auth.tenant.id, username, role: reseller ? "reseller" : "user", productName: product, duration });
+      if (quote.ok) amount = quote.price;
+      else {
+        const row = await tdb(auth.tenant.id).from("products_catalog").select("data").eq("name", product).maybeSingle();
+        const tier = ((row.data as any)?.data?.prices || []).find((t: any) => String(t?.duration) === duration);
+        if (tier) amount = Number(tier.priceINR) || 0;
+      }
+      // Balance line (private destinations): the real wallet if this username exists, else a sample.
+      let balance: number | null = null;
+      try { balance = (await getBalance(auth.tenant.id, username)) ?? 250; } catch { balance = 250; }
+      let vip = false;
+      if (reseller) { try { vip = isVipUser(await loadVipRole(auth.tenant.id), username); } catch {} }
+      const result = await sendDemoSale(String(body?.id || ""), { username, product, duration, amount, method: "Wallet", reseller, vip, balance, key: fakeKey, tenantId: auth.tenant.id });
       if (result.ok) await addDemoSale({ user: username, product, duration });
       return NextResponse.json({ success: true, ok: result.ok, message: result.message }, { headers: NO_STORE });
     }

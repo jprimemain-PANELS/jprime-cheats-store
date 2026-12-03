@@ -28,6 +28,7 @@ interface ServerDest {
   chat_id: string;
   key_mode: KeyMode;
   enabled: boolean;
+  show_balance?: boolean;
   hasToken: boolean;
   tokenHint: string;
   token_from: string;
@@ -47,6 +48,7 @@ interface UiDest {
   chat_id: string;
   key_mode: KeyMode;
   enabled: boolean;
+  show_balance?: boolean;
   hasToken: boolean;
   tokenHint: string;
   token_from: string;
@@ -104,7 +106,7 @@ export default function TelegramManager() {
 
   const snapshot = (list: UiDest[]) =>
     JSON.stringify(
-      list.map((d) => [d.id, d.name, d.chat_id, d.key_mode, d.enabled, d.token_from, d.newToken, d.isNew])
+      list.map((d) => [d.id, d.name, d.chat_id, d.key_mode, d.enabled, d.show_balance, d.token_from, d.newToken, d.isNew])
     );
 
   const load = useCallback(async () => {
@@ -118,6 +120,7 @@ export default function TelegramManager() {
         chat_id: d.chat_id,
         key_mode: d.key_mode,
         enabled: d.enabled,
+        show_balance: d.show_balance === true,
         hasToken: d.hasToken,
         tokenHint: d.tokenHint,
         token_from: d.token_from,
@@ -151,6 +154,7 @@ export default function TelegramManager() {
       chat_id: "",
       key_mode: kind === "personal" ? "full" : "masked",
       enabled: true,
+      show_balance: kind === "personal",
       hasToken: false,
       tokenHint: "",
       token_from: "",
@@ -182,6 +186,7 @@ export default function TelegramManager() {
             chat_id: d.chat_id,
             key_mode: d.key_mode,
             enabled: d.enabled,
+            show_balance: d.show_balance === true,
             bot_token: d.newToken.trim() || undefined,
             token_from: d.token_from || undefined,
           })),
@@ -510,6 +515,11 @@ export default function TelegramManager() {
                   })}
                 </div>
                 <p className="text-[11px] text-slate-500">{MODE_INFO[d.key_mode].hint}</p>
+
+                <label className="flex items-start gap-2 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2.5 text-xs text-slate-300 cursor-pointer">
+                  <input type="checkbox" className="mt-0.5 accent-indigo-500" disabled={disabledEdit} checked={d.show_balance === true} onChange={(e) => patch(d.id, { show_balance: e.target.checked })} />
+                  <span><b className="text-white">Show the buyer&apos;s remaining wallet balance</b><br /><span className="text-slate-500">For user, reseller and VIP buyers. Resellers' real price is shown too. Turn this on for your personal bot only, never for a public channel.</span></span>
+                </label>
 
                 {d.key_mode === "full" && isGroupLike && (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">

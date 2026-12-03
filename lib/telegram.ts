@@ -28,6 +28,8 @@ export interface TelegramDestination {
   chat_id: string;
   key_mode: KeyMode;
   enabled: boolean;
+  /** Private chats only: also show the buyer's remaining wallet balance (and the real price for resellers). */
+  show_balance?: boolean;
   /** This destination's own bot token. */
   bot_token?: string;
   /** Or: reuse the bot token of another destination (id). */
@@ -81,6 +83,7 @@ function normalize(raw: any): TelegramDestination | null {
     chat_id,
     key_mode: mode,
     enabled: raw.enabled !== false,
+    show_balance: raw.show_balance === true,
   };
   const token = clean(raw.bot_token);
   const from = clean(raw.token_from);
@@ -209,6 +212,10 @@ export interface PurchaseNotice {
   method?: string;
   /** True when the buyer is a reseller / VIP reseller: the notification then never shows the price (reseller prices stay private). */
   reseller?: boolean;
+  /** Buyer's wallet balance AFTER this purchase (filled in automatically for private destinations). */
+  balance?: number | null;
+  /** Buyer is a VIP reseller (label only). */
+  vip?: boolean;
   /** The released key. Each destination decides how much of it to show. */
   key?: string;
   /**
@@ -246,7 +253,7 @@ function cardRow(icon: string, label: string, value: string): string {
   return [head, ...rest.map((l) => `${INDENT}${esc(l)}`)].join("\n");
 }
 
-function buildPurchaseMessage(n: PurchaseNotice, mode: KeyMode): string {
+function buildPurchaseMessage(n: PurchaseNotice, mode: KeyMode, showBalance = false): string {
   const time = new Date()
     .toLocaleString("en-IN", {
       day: "2-digit",
@@ -265,7 +272,10 @@ function buildPurchaseMessage(n: PurchaseNotice, mode: KeyMode): string {
     cardRow("👤", "User", n.username),
     cardRow("📦", "Product", n.product),
     cardRow("⏳", "Duration", n.duration),
-    ...(n.reseller ? [cardRow("🏷", "Type", "Reseller")] : [cardRow("💰", "Paid", `₹${n.amount}`)]),
+    ...(n.reseller ? [cardRow("🏷", "Type", n.vip ? "VIP Reseller" : "Reseller")] : []),
+    // Reseller prices stay private in public chats; a private destination (show_balance) sees the real price too.
+    ...(!n.reseller || showBalance ? [cardRow("💰", "Paid", `₹${n.amount}`)] : []),
+    ...(showBalance && typeof n.balance === "number" ? [cardRow("💳", "Balance", `₹${Math.round(n.balance * 100) / 100}`)] : []),
     cardRow("🕒", "Time", time),
   ].join("\n");
 
@@ -297,11 +307,22 @@ export async function sendTelegramPurchase(notice: PurchaseNotice) {
     const targets = list.filter((d) => d.enabled);
     if (targets.length === 0) return;
 
+    // Private destinations also get the buyer's remaining wallet balance (read once, after the purchase).
+    let full: PurchaseNotice = notice;
+    if (targets.some((d) => d.show_balance)) {
+      try {
+        const tenant = notice.tenantId || OWNER_TENANT_ID;
+        const [{ getBalance }, { loadVipRole, isVipUser }] = await Promise.all([import("@/lib/wallet"), import("@/lib/vip-role")]);
+        const balance = notice.balance ?? (await getBalance(tenant, notice.username));
+        const vip = notice.reseller ? isVipUser(await loadVipRole(tenant), notice.username) : false;
+        full = { ...notice, balance, vip };
+      } catch {}
+    }
     await Promise.allSettled(
       targets.map(async (d) => {
         const token = resolveToken(d, list);
         if (!token || !d.chat_id) return;
-        const result = await sendMessage(token, d.chat_id, buildPurchaseMessage(notice, d.key_mode), BUY_MARKUP);
+        const result = await sendMessage(token, d.chat_id, buildPurchaseMessage(d.show_balance ? full : notice, d.key_mode, d.show_balance === true), BUY_MARKUP);
         if (!result.ok) {
           console.error("TELEGRAM SEND FAILED:", { destination: d.name, error: result.error });
         }
@@ -326,6 +347,7 @@ export interface TelegramAdminView {
     chat_id: string;
     key_mode: KeyMode;
     enabled: boolean;
+    show_balance: boolean;
     hasToken: boolean;
     tokenHint: string;
     token_from: string;
@@ -349,6 +371,7 @@ export async function getTelegramAdminView(): Promise<TelegramAdminView> {
         chat_id: d.chat_id,
         key_mode: d.key_mode,
         enabled: d.enabled,
+        show_balance: d.show_balance === true,
         hasToken: !!token,
         tokenHint: tokenHint(token),
         token_from: d.token_from || "",
@@ -406,6 +429,7 @@ export async function saveTelegramDestinations(input: unknown): Promise<{ ok: tr
       chat_id,
       key_mode: KEY_MODES.includes(raw?.key_mode) ? raw.key_mode : "masked",
       enabled: raw?.enabled !== false,
+      show_balance: raw?.show_balance === true,
     };
 
     const newToken = clean(raw?.bot_token);
@@ -501,7 +525,7 @@ export async function sendDemoSale(id: string, notice: PurchaseNotice): Promise<
   if (!d) return { ok: false, message: "Destination not found. Save your changes first." };
   const token = resolveToken(d, list);
   if (!token) return { ok: false, message: "This destination has no bot token." };
-  const res = await sendMessage(token, d.chat_id, buildPurchaseMessage(notice, d.key_mode), BUY_MARKUP);
+  const res = await sendMessage(token, d.chat_id, buildPurchaseMessage(notice, d.key_mode, d.show_balance === true), BUY_MARKUP);
   return res.ok ? { ok: true, message: `Sent to "${d.name}".` } : { ok: false, message: friendlyTelegramError(res.error) };
 }
 
