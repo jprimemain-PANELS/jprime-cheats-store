@@ -280,25 +280,25 @@ export default function UserLedger({
           </div>
         </div>
 
-        {/* summary */}
+        {/* summary: three plain numbers */}
         {summary && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2 p-4 sm:p-5 pb-3">
-            {chip("Wallet top-ups", money(summary.walletTopups), "border-emerald-500/30 bg-emerald-500/10 text-emerald-300")}
-            {chip("Spent from wallet", money(summary.spentFromWallet), "border-indigo-500/30 bg-indigo-500/10 text-indigo-300")}
-            {chip("Paid by UPI", money(summary.paidByUpi), "border-sky-500/30 bg-sky-500/10 text-sky-300")}
-            {chip("Admin added", money(summary.adminCredits), "border-amber-500/30 bg-amber-500/10 text-amber-300")}
-            {chip("Purchases", String(summary.purchases), "border-slate-700 bg-slate-800/60 text-slate-200")}
-            {summary.refunds > 0 && chip("Refunded", money(summary.refunds), "border-teal-500/30 bg-teal-500/10 text-teal-300")}
-            {summary.problems > 0 && chip("Problems", String(summary.problems), "border-rose-500/40 bg-rose-500/10 text-rose-300")}
-            {(summary.pendingTopups ?? 0) > 0 && chip("Not credited", String(summary.pendingTopups), "border-amber-500/30 bg-amber-500/10 text-amber-300")}
-          </div>
-        )}
-
-        {summary && (
-          <div className="mx-4 sm:mx-5 mb-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-3 text-[11px] leading-relaxed text-slate-300">
-            <p className="font-bold text-white text-xs mb-1">How to read this ledger</p>
-            <p>Money IN = top-ups {money(summary.walletTopups)} + admin added {money(summary.adminCredits)} + refunds {money(summary.refunds)}. Money OUT = spent from wallet {money(summary.spentFromWallet)}.</p>
-            <p className="mt-1">Each line on the right shows the wallet <b>before → after</b> that line. Lines marked "time was not saved" are old records and cannot be placed by date: follow the before → after numbers to see the order.</p>
+          <div className="p-4 sm:p-5 pb-3 space-y-2">
+            <div className="grid grid-cols-3 gap-2">
+              {chip("Money added", money(summary.walletTopups + summary.adminCredits + (summary.refunds || 0)), "border-emerald-500/30 bg-emerald-500/10 text-emerald-300")}
+              {chip("Money spent", money(summary.spentFromWallet), "border-indigo-500/30 bg-indigo-500/10 text-indigo-300")}
+              {chip("Balance now", typeof (profile?.balance ?? balance) === "number" ? money((profile?.balance ?? balance) as number) : "—", "border-slate-600 bg-slate-800/60 text-white")}
+            </div>
+            <p className="px-1 text-[11px] text-slate-400">
+              {summary.purchases} purchase{summary.purchases === 1 ? "" : "s"} · added by UPI {money(summary.walletTopups)}
+              {summary.adminCredits > 0 ? ` · by admin ${money(summary.adminCredits)}` : ""}
+              {summary.refunds > 0 ? ` · refunded ${money(summary.refunds)}` : ""}
+            </p>
+            {((summary.problems ?? 0) > 0 || (summary.pendingTopups ?? 0) > 0) && (
+              <div className="flex flex-wrap gap-2">
+                {summary.problems > 0 && chip("Problems", String(summary.problems), "border-rose-500/40 bg-rose-500/10 text-rose-300")}
+                {(summary.pendingTopups ?? 0) > 0 && chip("Not credited", String(summary.pendingTopups), "border-amber-500/30 bg-amber-500/10 text-amber-300")}
+              </div>
+            )}
           </div>
         )}
 
@@ -403,7 +403,7 @@ export default function UserLedger({
                     </p>
                     <p className="text-[11px] text-slate-300 mt-0.5">{plain(e)}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      {e.at ? when(e.at) : e.estAt ? "Time not saved · placed here by the wallet balances" : when(e.at)}
+                      {e.at ? when(e.at) : e.estAt ? "Older record · date not saved" : when(e.at)}
                       {e.statusText && (
                         <span className={`font-semibold ${statusTone}`}>
                           {" · "}
@@ -453,7 +453,7 @@ export default function UserLedger({
                     </p>
                     <p className="text-[10px] text-slate-500 tabular-nums flex items-center justify-end gap-1">
                       <Wallet className="h-3 w-3" />
-                      {e.balanceAfter === null ? "—" : balanceBefore(e) === null ? money(e.balanceAfter) : `${money(balanceBefore(e)!)} → ${money(e.balanceAfter)}`}
+                      {e.balanceAfter === null ? "—" : `Balance ${money(e.balanceAfter)}`}
                     </p>
                   </div>
                 </div>

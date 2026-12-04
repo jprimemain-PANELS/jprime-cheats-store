@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
       .from("wallet_transactions")
       .select("*")
       .eq("username", auth.user.username)
-      .order("created_at", { ascending: false })
+      .order("created_at", { ascending: false, nullsFirst: false })
       .limit(500);
 
     if (error) throw error;

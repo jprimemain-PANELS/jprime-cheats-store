@@ -110,7 +110,8 @@ export async function logWalletTransaction(entry: {
 }) {
   try {
     const { tenantId, ...row } = entry;
-    const { error } = await tdb(tenantId).from("wallet_transactions").insert(row);
+    // Always save the time here: older rows had none (shown as 1970), because the column had no default.
+    const { error } = await tdb(tenantId).from("wallet_transactions").insert({ ...row, created_at: new Date().toISOString() });
     if (error) console.error("WALLET LEDGER ERROR:", error.message);
   } catch (e) {
     console.error("WALLET LEDGER EXCEPTION:", e);

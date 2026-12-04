@@ -576,6 +576,7 @@ export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: Wa
                 <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1 custom-scrollbar">
                   {historyList.map((tx) => {
                     const txDate = new Date(tx.created_at);
+                    const hasDate = !!tx.created_at && txDate.getFullYear() > 2000; // old rows have no saved time (would show 1970)
                     return (
                       <div key={tx.id} className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] p-3">
                         <div>
@@ -583,7 +584,7 @@ export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: Wa
                             {tx.type || "Transaction"}
                           </p>
                           <p className="mt-0.5 text-[10px] text-neutral-500">
-                            {txDate.toLocaleDateString("en-IN")} • {txDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                            {hasDate ? `${txDate.toLocaleDateString("en-IN")} • ${txDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : "Older record · date not saved"}
                           </p>
                           {tx.description && (
                             <p className="mt-1 text-[11px] text-neutral-400 line-clamp-1">{tx.description}</p>
