@@ -208,7 +208,7 @@ export default function CoAdminManager() {
                       <button disabled={!!busy} onClick={() => { const u = window.prompt("Reseller username on the MAIN store whose wallet pays for this store:", s.payer || ""); if (u) act({ action: "set_payer", id: s.id, username: u }, s.id); }} className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer disabled:opacity-50">Set wallet user</button>
                     </div>
                     <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-3">
-                      <AddDays label="Store plan days" onAdd={async (days) => { const ok = await act({ action: "add_days", id: s.id, days }, s.id); return ok ? null : "Failed (see message above)"; }} />
+                      <AddDays label="Store plan days" expiresAt={s.planExpiresAt} onAdd={async (days) => { const ok = await act({ action: "add_days", id: s.id, days }, s.id); return ok ? null : "Failed (see message above)"; }} />
                     </div>
                     {dInfo.available && (
                       <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-2">

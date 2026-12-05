@@ -44,7 +44,7 @@ export default function SubStoresManager() {
                   <p className="text-[11px] text-slate-400 mt-1">{s.expiresAt === null ? "No expiry" : s.expired ? "Plan ended" : `${s.daysLeft} day${s.daysLeft === 1 ? "" : "s"} left`}</p>
                 </div>
                 <div className="w-full border-t border-slate-800 pt-2">
-                  <AddDays label="Add days to this store" onAdd={async (days) => {
+                  <AddDays label="This store" expiresAt={s.expiresAt} onAdd={async (days) => {
                     try {
                       const j = await (await fetch("/api/admin/sub-stores", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "add_days", id: s.id, days }) })).json();
                       if (!j.success) return j.error || "Failed";
