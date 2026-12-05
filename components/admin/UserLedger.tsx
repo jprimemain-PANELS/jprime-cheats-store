@@ -240,44 +240,37 @@ export default function UserLedger({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-3 sm:p-6">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
-        {/* header */}
-        <div className="flex items-start justify-between gap-3 p-5 border-b border-slate-800">
-          <div>
-            <h3 className="text-sm font-bold text-white">Account ledger — @{username}</h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Every wallet top-up and purchase, newest first
-              {typeof (profile?.balance ?? balance) === "number" && (
-                <>
-                  {" · "}Current balance <span className="text-emerald-400 font-semibold">{money((profile?.balance ?? balance) as number)}</span>
-                </>
-              )}
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 md:flex-row">
+      {/* side menu */}
+      <aside className="shrink-0 border-b border-slate-800 bg-slate-900 md:w-64 md:border-b-0 md:border-r md:flex md:flex-col">
+        <div className="flex items-center justify-between gap-2 p-4 md:block">
+          <button onClick={onClose} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100 hover:bg-slate-700 cursor-pointer"><X className="h-4 w-4" />Close ledger</button>
+          <div className="text-right md:mt-4 md:text-left">
+            <p className="truncate text-sm font-bold text-white">@{username}</p>
+            <p className="text-[11px] text-slate-400">
+              {profile?.role && <span className="mr-1.5 rounded-md border border-slate-700 bg-slate-800/60 px-1.5 py-0.5 text-slate-300">{profile.role}</span>}
+              {profile?.joinedAt && <>Joined {new Date(profile.joinedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</>}
             </p>
-            {profile && (
-              <p className="text-[11px] text-slate-500 mt-1">
-                {profile.role && <span className="mr-2 rounded-md border border-slate-700 bg-slate-800/60 px-1.5 py-0.5 text-slate-300">{profile.role}</span>}
-                {profile.joinedAt && <>Joined {new Date(profile.joinedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</>}
-                {summary?.lastPurchaseAt && <> · Last purchase {new Date(summary.lastPurchaseAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</>}
-              </p>
-            )}
+            {typeof (profile?.balance ?? balance) === "number" && <p className="mt-2 text-xl font-extrabold text-emerald-400 tabular-nums">{money((profile?.balance ?? balance) as number)}<span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">wallet now</span></p>}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={downloadCsv}
-              disabled={!visible.length}
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 px-3 py-2 rounded-lg cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" /> CSV
-            </button>
-            <button onClick={() => window.print()} className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg cursor-pointer" title="Print this ledger">
-              <Printer className="h-3.5 w-3.5" />
-            </button>
-            <button onClick={load} className="text-slate-300 bg-slate-800 hover:bg-slate-700 p-2 rounded-lg cursor-pointer" title="Reload"><RefreshCw className="h-3.5 w-3.5" /></button>
-            <button onClick={onClose} aria-label="Close ledger" className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 cursor-pointer">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+        </div>
+        <nav className="flex gap-1.5 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible md:pb-0">
+          {FILTERS.map((f) => (
+            <button key={f.id} onClick={() => { setFilter(f.id); setLimit(40); }} className={`shrink-0 rounded-lg px-3 py-2 text-left text-xs font-semibold cursor-pointer transition-colors ${filter === f.id ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`}>{f.label}</button>
+          ))}
+        </nav>
+        <div className="hidden gap-2 p-3 md:mt-auto md:flex md:flex-col">
+          <button onClick={downloadCsv} disabled={!visible.length} className="flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40 cursor-pointer"><Download className="h-3.5 w-3.5" />Download CSV</button>
+          <button onClick={() => window.print()} className="flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"><Printer className="h-3.5 w-3.5" />Print</button>
+          <button onClick={load} className="flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"><RefreshCw className="h-3.5 w-3.5" />Reload</button>
+        </div>
+      </aside>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto custom-scrollbar">
+        <div className="mx-auto w-full max-w-4xl">
+        <div className="px-4 pt-5 sm:px-5">
+          <h3 className="text-lg font-bold text-white">Account ledger</h3>
+          <p className="text-xs text-slate-400">Every wallet top-up and purchase, newest first{summary?.lastPurchaseAt && <> · last purchase {new Date(summary.lastPurchaseAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</>}</p>
         </div>
 
         {/* summary: three plain numbers */}
@@ -301,23 +294,6 @@ export default function UserLedger({
             )}
           </div>
         )}
-
-        {/* filters */}
-        <div className="flex flex-wrap gap-1.5 px-5 pb-3">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => setFilter(f.id)}
-              className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
-                filter === f.id
-                  ? "bg-indigo-600 border-indigo-500 text-white"
-                  : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
 
         {/* search + period + totals */}
         <div className="px-4 sm:px-5 pb-3 space-y-2">
@@ -344,7 +320,7 @@ export default function UserLedger({
         </div>
 
         {/* list */}
-        <div className="overflow-y-auto px-5 pb-5 space-y-2 custom-scrollbar">
+        <div className="px-4 sm:px-5 pb-10 space-y-2">
           {loading ? (
             <div className="flex justify-center py-12">
               <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
@@ -356,7 +332,7 @@ export default function UserLedger({
           ) : (
             byDay.map((g) => (
               <div key={g.day} className="space-y-2">
-                <p className="sticky top-0 z-10 bg-slate-900/95 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">{g.day}</p>
+                <p className="sticky top-0 z-10 bg-slate-950/95 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">{g.day}</p>
                 {g.items.map((e) => {
               const isPurchase = e.kind === "wallet_purchase" || e.kind === "upi_purchase" || e.kind === "upi_problem";
               const bad = e.keyStatus === "not_released" || e.keyStatus === "problem";
@@ -403,7 +379,7 @@ export default function UserLedger({
                     </p>
                     <p className="text-[11px] text-slate-300 mt-0.5">{plain(e)}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      {e.at ? when(e.at) : e.estAt ? "Older record · date not saved" : when(e.at)}
+                      {e.at ? when(e.at) : e.estAt ? "Time not saved (older record)" : when(e.at)}
                       {e.statusText && (
                         <span className={`font-semibold ${statusTone}`}>
                           {" · "}
@@ -468,6 +444,7 @@ export default function UserLedger({
           {truncated && (
             <p className="text-[11px] text-amber-400 text-center pt-2">Showing the most recent 3000 entries.</p>
           )}
+        </div>
         </div>
       </div>
     </div>

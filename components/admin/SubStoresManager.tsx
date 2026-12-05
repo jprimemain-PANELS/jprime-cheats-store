@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw, Store } from "lucide-react";
 import PlanPricing from "@/components/admin/PlanPricing";
+import AddDays from "@/components/admin/AddDays";
 
 type Sub = { id: string; brandName: string; slug: string; host: string | null; status: string; expiresAt: string | null; expired: boolean; daysLeft: number | null; payer: string | null; createdAt: string | null };
 
@@ -41,6 +42,15 @@ export default function SubStoresManager() {
                 <div className="text-right">
                   <span className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${badge(s)}`}>{s.status}</span>
                   <p className="text-[11px] text-slate-400 mt-1">{s.expiresAt === null ? "No expiry" : s.expired ? "Plan ended" : `${s.daysLeft} day${s.daysLeft === 1 ? "" : "s"} left`}</p>
+                </div>
+                <div className="w-full border-t border-slate-800 pt-2">
+                  <AddDays label="Add days to this store" onAdd={async (days) => {
+                    try {
+                      const j = await (await fetch("/api/admin/sub-stores", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "add_days", id: s.id, days }) })).json();
+                      if (!j.success) return j.error || "Failed";
+                      await load(); return null;
+                    } catch { return "Network error."; }
+                  }} />
                 </div>
               </div>
             ))}

@@ -584,7 +584,7 @@ export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: Wa
                             {tx.type || "Transaction"}
                           </p>
                           <p className="mt-0.5 text-[10px] text-neutral-500">
-                            {hasDate ? `${txDate.toLocaleDateString("en-IN")} • ${txDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : "Older record · date not saved"}
+                            {hasDate ? `${txDate.toLocaleDateString("en-IN")} • ${txDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : "Older record · time not saved"}
                           </p>
                           {tx.description && (
                             <p className="mt-1 text-[11px] text-neutral-400 line-clamp-1">{tx.description}</p>

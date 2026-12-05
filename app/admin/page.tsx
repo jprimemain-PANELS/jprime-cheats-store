@@ -613,12 +613,16 @@ export default function AdminPage() {
     return list.sort((a, b) => a.count - b.count).slice(0, 8);
   }, [stockMatrix]);
 
+  // Newest first, by the real purchase time (ids are not in time order). Rows with no saved time go last.
+  const purchaseTime = (p: any) => Date.parse(String(p?.purchased_at || p?.created_at || "")) || 0;
+  const sortedPurchases = useMemo(
+    () => purchases.map((p, i) => ({ p, i })).sort((a, b) => purchaseTime(b.p) - purchaseTime(a.p) || a.i - b.i).map((x) => x.p),
+    [purchases]
+  );
   const todayPurchases = useMemo(() => {
     const todayStr = new Date().toDateString();
-    return purchases.filter(
-      (p) => p.created_at && new Date(p.created_at).toDateString() === todayStr
-    );
-  }, [purchases]);
+    return sortedPurchases.filter((p) => purchaseTime(p) > 0 && new Date(purchaseTime(p)).toDateString() === todayStr);
+  }, [sortedPurchases]);
 
   const todayRevenue = useMemo(() => {
     return todayPurchases.reduce((sum, p) => {
@@ -1443,15 +1447,19 @@ export default function AdminPage() {
             }
           >
             <div className="max-h-[560px] overflow-y-auto custom-scrollbar space-y-2.5">
-              {(purchaseFilter === "today" ? todayPurchases : purchases).length === 0 ? (
+              {(purchaseFilter === "today" ? todayPurchases : sortedPurchases).length === 0 ? (
                 <p className="text-xs text-slate-500 py-8 text-center">No purchases to show.</p>
               ) : (
-                (purchaseFilter === "today" ? todayPurchases : purchases).map((purchase, index) => (
+                (purchaseFilter === "today" ? todayPurchases : sortedPurchases).map((purchase, index) => (
                   <div key={purchase.id || index} className="bg-slate-950/50 border border-slate-800 rounded-xl p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h4 className="font-semibold text-white text-xs truncate">{purchase.product_name}</h4>
-                        <p className="text-slate-500 text-[11px] mt-0.5">{purchase.duration}</p>
+                        <p className="text-slate-500 text-[11px] mt-0.5">
+                          {purchase.duration}
+                          {purchaseTime(purchase) > 0 && <> · {new Date(purchaseTime(purchase)).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</>}
+                          {(purchase as any).price_paid ? <> · ₹{String((purchase as any).price_paid).replace(/[^0-9.]/g, "")}</> : null}
+                        </p>
                       </div>
                       <span className="text-amber-400 bg-amber-500/10 border border-amber-500/20 text-[11px] font-semibold px-2.5 py-0.5 rounded-md truncate max-w-[130px]">
                         @{purchase.username}

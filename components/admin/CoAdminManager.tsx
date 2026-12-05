@@ -1,5 +1,6 @@
 "use client";
 
+import AddDays from "@/components/admin/AddDays";
 import { useCallback, useEffect, useState } from "react";
 import PlanPricing from "@/components/admin/PlanPricing";
 import { DESIGNS, OWNER_DESIGNS } from "@/lib/store-designs";
@@ -10,7 +11,7 @@ type Store = {
   telegram: string | null; createdAt: string; domains: { host: string; verified: boolean }[];
   customers: number; resellers: number; products: number; orders: number; walletTotal: number;
   lastPurchaseAt: string | null; paymentStatus: string; planExpiresAt?: string | null; payer?: string | null;
-  banned?: boolean; resellerLaunch?: boolean; launchMode?: "main" | "own"; design?: string; subRoot?: string;
+  banned?: boolean; resellerLaunch?: boolean; launchUntil?: string; launchEnded?: boolean; launchMode?: "main" | "own"; design?: string; subRoot?: string;
 };
 type App = {
   id: string; brandName: string; slug: string; telegram: string | null; inventoryMode: string;
@@ -35,6 +36,7 @@ export default function CoAdminManager() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [launchFor, setLaunchFor] = useState<Store | null>(null);
+  const [launchDays, setLaunchDays] = useState("");
   const [rootInput, setRootInput] = useState("");
   const [mainDesign, setMainDesign] = useState("classic");
   const [form, setForm] = useState({ brandName: "", slug: "", telegram: "", inventoryMode: "own_api", username: "", password: "", phone: "", email: "" });
@@ -200,10 +202,13 @@ export default function CoAdminManager() {
                         if (s.banned) { if (window.confirm(`Unban "${s.brandName}"? Its website works again.`)) act({ action: "unban", id: s.id }, s.id); }
                         else if (window.confirm(`BAN "${s.brandName}"? Visitors will only see "This website is banned by the admin". Data is kept.`)) act({ action: "ban", id: s.id }, s.id);
                       }} className={`px-3 py-1.5 rounded-lg border cursor-pointer disabled:opacity-50 ${s.banned ? "border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10" : "border-rose-500/40 text-rose-300 hover:bg-rose-500/10"}`}>{s.banned ? "Unban" : "Ban"}</button>
-                      <button disabled={!!busy} onClick={() => { setLaunchFor(s); setRootInput(s.subRoot || ""); }} className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer disabled:opacity-50" title="Let this store's resellers see Launch your website">
-                        Co-admin reseller can launch website: {s.resellerLaunch ? (s.launchMode === "own" ? "ON (their own web)" : "ON (main web)") : "OFF"}
+                      <button disabled={!!busy} onClick={() => { setLaunchFor(s); setRootInput(s.subRoot || ""); setLaunchDays(""); }} className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer disabled:opacity-50" title="Let this store's resellers see Launch your website">
+                        Co-admin reseller can launch website: {s.resellerLaunch ? (s.launchMode === "own" ? "ON (their own web)" : "ON (main web)") : s.launchEnded ? "TIME ENDED" : "OFF"}{s.resellerLaunch && s.launchUntil ? ` until ${new Date(s.launchUntil).toLocaleDateString()}` : ""}
                       </button>
                       <button disabled={!!busy} onClick={() => { const u = window.prompt("Reseller username on the MAIN store whose wallet pays for this store:", s.payer || ""); if (u) act({ action: "set_payer", id: s.id, username: u }, s.id); }} className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 cursor-pointer disabled:opacity-50">Set wallet user</button>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+                      <AddDays label="Store plan days" onAdd={async (days) => { const ok = await act({ action: "add_days", id: s.id, days }, s.id); return ok ? null : "Failed (see message above)"; }} />
                     </div>
                     {dInfo.available && (
                       <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-2">
@@ -250,12 +255,23 @@ export default function CoAdminManager() {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-3" onClick={() => setLaunchFor(null)}>
           <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3 max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-bold text-white">Resellers of "{launchFor.brandName}" can launch their own website</h3>
+            <div className="rounded-xl border border-slate-700 p-3 space-y-2">
+              <p className="text-sm font-semibold text-white">Access time</p>
+              <p className="text-[11px] text-slate-400">{launchFor.resellerLaunch ? (launchFor.launchUntil ? `Access ends ${new Date(launchFor.launchUntil).toLocaleString()}.` : "No time limit.") : "Pick how long this store's resellers may launch websites, then choose option 1 or 2 below. Empty = no time limit."}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input value={launchDays} onChange={(e) => setLaunchDays(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="days (empty = unlimited)" className={field + " !w-48"} />
+                {launchFor.resellerLaunch && <>
+                  <button disabled={!!busy} onClick={async () => { if (await act({ action: "reseller_launch", addDays: 30, id: launchFor.id }, launchFor.id)) setLaunchFor(null); }} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs text-slate-200 hover:bg-slate-800 cursor-pointer disabled:opacity-50">+30 days</button>
+                  <button disabled={!!busy} onClick={async () => { if (await act({ action: "reseller_launch", allowed: true, mode: launchFor.launchMode === "own" ? "own" : "main", days: 0, id: launchFor.id }, launchFor.id)) setLaunchFor(null); }} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs text-slate-200 hover:bg-slate-800 cursor-pointer disabled:opacity-50">No limit</button>
+                </>}
+              </div>
+            </div>
             <p className="text-xs text-slate-400">Choose who collects the subscription money from those resellers:</p>
-            <button disabled={!!busy} onClick={async () => { if (await act({ action: "reseller_launch", id: launchFor.id, allowed: true, mode: "main" }, launchFor.id)) setLaunchFor(null); }} className="w-full text-left rounded-xl border border-slate-700 hover:border-indigo-500 hover:bg-slate-800 p-3 cursor-pointer disabled:opacity-50">
+            <button disabled={!!busy} onClick={async () => { if (await act({ action: "reseller_launch", id: launchFor.id, allowed: true, mode: "main", days: launchDays ? Number(launchDays) : 0 }, launchFor.id)) setLaunchFor(null); }} className="w-full text-left rounded-xl border border-slate-700 hover:border-indigo-500 hover:bg-slate-800 p-3 cursor-pointer disabled:opacity-50">
               <p className="text-sm font-semibold text-white">1. Pay in my main website {launchFor.resellerLaunch && launchFor.launchMode !== "own" ? "(current)" : ""}</p>
               <p className="text-[11px] text-slate-400 mt-1">The reseller pays the subscription from their wallet on your main website, at the prices you set above. Nothing changes for the co-admin.</p>
             </button>
-            <button disabled={!!busy} onClick={async () => { if (await act({ action: "reseller_launch", id: launchFor.id, allowed: true, mode: "own" }, launchFor.id)) setLaunchFor(null); }} className="w-full text-left rounded-xl border border-slate-700 hover:border-emerald-500 hover:bg-slate-800 p-3 cursor-pointer disabled:opacity-50">
+            <button disabled={!!busy} onClick={async () => { if (await act({ action: "reseller_launch", id: launchFor.id, allowed: true, mode: "own", days: launchDays ? Number(launchDays) : 0 }, launchFor.id)) setLaunchFor(null); }} className="w-full text-left rounded-xl border border-slate-700 hover:border-emerald-500 hover:bg-slate-800 p-3 cursor-pointer disabled:opacity-50">
               <p className="text-sm font-semibold text-white">2. The co-admin's own website {launchFor.resellerLaunch && launchFor.launchMode === "own" ? "(current)" : ""}</p>
               <p className="text-[11px] text-slate-400 mt-1">The reseller pays the co-admin from their wallet on the co-admin's website. The co-admin's admin page then shows a "Sub-stores" page to set their own prices and free trial and to see every sub-co-admin.</p>
             </button>

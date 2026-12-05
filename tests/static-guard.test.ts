@@ -26,6 +26,7 @@ const ALLOWED_SERVICE_ROLE = new Set([
   "lib/user-admin.ts",      // delete user: tenant-scoped via tdb + audit/tenants lookups; caller passes requireTenantAdmin
   "lib/api-system.ts",      // API system: connections table + wallet-backed API stock lookups; callers pass tenant-admin guards
   "lib/subscription.ts",    // subscriptions + instant launch: tenants/applications/wallet RPCs; callers pass user/tenant-admin guards
+  "lib/plan-days.ts",       // owner / parent co-admin adds plan days to a store; callers pass admin guards
   "lib/domains.ts",         // custom-domain flow: tenant_domains + audit only; callers pass owner/tenant-admin guards
   "lib/tenant-admin.ts",    // platform tables only (tenants/applications/settings/audit) + 003 RPCs; callers pass owner/tenant-admin guards
   "lib/telegram.ts",        // reads ONLY app_settings (owner telegram destinations); skips non-owner stores

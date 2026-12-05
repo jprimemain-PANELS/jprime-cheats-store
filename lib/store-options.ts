@@ -15,6 +15,7 @@ export type StoreOptions = {
   upgradePrice: number;     // rupees
   resellerLaunch: boolean;  // OWNER decides: may this store's resellers see "Launch your website"?
   launchMode: LaunchMode;   // OWNER decides who gets the plan money: "main" = the main website, "own" = this co-admin's own website
+  launchUntil: string;      // OWNER: reseller-launch access ends at this ISO time ("" = no time limit)
   launchHidden: boolean;    // store admin switch: hide the "Launch your own website" button (temporary on/off)
   joinPopup: boolean;       // OWNER switch: the "Join the Reseller" pop-up after login (main store)
   subRoot: string;          // OWNER: this co-admin's own domain for the websites its resellers launch (e.g. vipdealer.store). "" = the platform domain
@@ -26,7 +27,7 @@ export const DEFAULT_UPGRADE_PRICE = 99;
 
 export function defaultOptions(tenantId: string): StoreOptions {
   // Owner keeps today's behaviour (box visible); co-admin stores start with it off until they add a link.
-  return { tutorialOn: tenantId === OWNER_TENANT_ID, tutorialUrl: "", upgradeOn: false, upgradePrice: DEFAULT_UPGRADE_PRICE, resellerLaunch: false, launchMode: "main", launchHidden: false, joinPopup: true, subRoot: "", design: "classic" };
+  return { tutorialOn: tenantId === OWNER_TENANT_ID, tutorialUrl: "", upgradeOn: false, upgradePrice: DEFAULT_UPGRADE_PRICE, resellerLaunch: false, launchMode: "main", launchUntil: "", launchHidden: false, joinPopup: true, subRoot: "", design: "classic" };
 }
 
 /** A plain domain like "vipdealer.store" (no http, no path, no wildcard), else "". */
@@ -44,7 +45,8 @@ function clean(raw: any, tenantId: string): StoreOptions {
     tutorialUrl: typeof o.tutorialUrl === "string" ? o.tutorialUrl.slice(0, 300) : d.tutorialUrl,
     upgradeOn: o.upgradeOn === true,
     upgradePrice: Number.isFinite(price) && price >= 1 && price <= 100000 ? price : d.upgradePrice,
-    resellerLaunch: o.resellerLaunch === true,
+    resellerLaunch: o.resellerLaunch === true && !(Number.isFinite(Date.parse(String(o.launchUntil ?? ''))) && Date.parse(String(o.launchUntil)) < Date.now()),
+    launchUntil: Number.isFinite(Date.parse(String(o.launchUntil ?? ''))) ? new Date(Date.parse(String(o.launchUntil))).toISOString() : "",
     launchMode: o.launchMode === "own" ? "own" : "main",
     launchHidden: o.launchHidden === true,
     joinPopup: o.joinPopup !== false,
@@ -123,10 +125,16 @@ export async function welcomeState(tenantId: string, now = Date.now()): Promise<
 }
 
 /** OWNER ONLY (route enforces): allow or stop a store's resellers from launching their own websites. */
-export async function setResellerLaunch(tenantId: string, allowed: boolean, mode: LaunchMode = "main") {
+export async function setResellerLaunch(tenantId: string, allowed: boolean, mode: LaunchMode = "main", days?: number, addDays?: number) {
   if (!isUuid(tenantId) || tenantId === OWNER_TENANT_ID) return { ok: false as const, reason: "Invalid store." };
   const cur = await getStoreOptions(tenantId);
-  const w = await writeSetting(tenantId, OPTIONS_KEY, { ...cur, resellerLaunch: allowed === true, launchMode: mode === "own" ? "own" : "main" });
+  let until = cur.launchUntil;
+  if (allowed !== true) until = "";
+  else if (addDays !== undefined && Number.isFinite(addDays) && addDays !== 0) {
+    const base = Math.max(until ? Date.parse(until) : Date.now(), Date.now());
+    until = new Date(base + Math.trunc(addDays) * 86_400_000).toISOString();
+  } else if (days !== undefined) until = Number.isFinite(days) && days > 0 ? new Date(Date.now() + Math.min(Math.trunc(days), 3650) * 86_400_000).toISOString() : "";
+  const w = await writeSetting(tenantId, OPTIONS_KEY, { ...cur, resellerLaunch: allowed === true, launchMode: mode === "own" ? "own" : "main", launchUntil: until });
   clearOptionsCache(tenantId);
   return w.error ? { ok: false as const, reason: "Could not save." } : { ok: true as const };
 }
@@ -155,14 +163,15 @@ export async function setStoreDesign(tenantId: string, design: unknown) {
 }
 
 /** For the owner's store cards: one query for every store. */
-export async function resellerLaunchMap(ids: string[]): Promise<Record<string, { on: boolean; mode: LaunchMode; design: DesignId; subRoot: string }>> {
-  const out: Record<string, { on: boolean; mode: LaunchMode; design: DesignId; subRoot: string }> = {};
+export async function resellerLaunchMap(ids: string[]): Promise<Record<string, { on: boolean; mode: LaunchMode; design: DesignId; subRoot: string; until: string; ended: boolean }>> {
+  const out: Record<string, { on: boolean; mode: LaunchMode; design: DesignId; subRoot: string; until: string; ended: boolean }> = {};
   const valid = ids.filter((i) => isUuid(i) && i !== OWNER_TENANT_ID);
   if (!valid.length) return out;
   const r = await supabaseAdmin.from("app_settings").select("key, value").in("key", valid.map((i) => settingKey(i, OPTIONS_KEY)));
   for (const row of ((r.data as any[]) ?? [])) {
     const id = String(row.key).split(":")[1];
-    out[id] = { on: row.value?.resellerLaunch === true, mode: row.value?.launchMode === "own" ? "own" : "main", design: (() => { const x = cleanDesign(row.value?.design); return isPrivateDesign(x) ? "classic" : x; })(), subRoot: cleanRoot(row.value?.subRoot) };
+    const ut = Date.parse(String(row.value?.launchUntil ?? ""));
+    out[id] = { on: row.value?.resellerLaunch === true && !(Number.isFinite(ut) && ut < Date.now()), until: Number.isFinite(ut) ? new Date(ut).toISOString() : "", ended: row.value?.resellerLaunch === true && Number.isFinite(ut) && ut < Date.now(), mode: row.value?.launchMode === "own" ? "own" : "main", design: (() => { const x = cleanDesign(row.value?.design); return isPrivateDesign(x) ? "classic" : x; })(), subRoot: cleanRoot(row.value?.subRoot) };
   }
   return out;
 }
