@@ -1,3 +1,7 @@
+import dns from "dns";
+
+// Call the seller over IPv4 only, so the address it sees is the one on its Allowed IPs list (no IPv4/IPv6 mix-up).
+try { dns.setDefaultResultOrder("ipv4first"); } catch {}
 import { randomBytes } from "crypto";
 import { tdb, OWNER_TENANT_ID } from "@/lib/tenant-db";
 import {
@@ -725,7 +729,9 @@ export async function releaseProduct({
    POST /generate  {product_id, quantity, idempotency_key}  Bearer token
    ========================================================= */
 
-const SELLER3_API_URL = "https://www.adminshops.com/api/v1/generate";
+// With TAHIR_RELAY_URL set, the call goes through your fixed-IP relay (see relay/SETUP.txt); otherwise straight to the seller.
+const TAHIR_RELAY = String(process.env.TAHIR_RELAY_URL ?? "").trim().replace(/\/+$/, "");
+const SELLER3_API_URL = TAHIR_RELAY ? `${TAHIR_RELAY}/relay/generate` : "https://www.adminshops.com/api/v1/generate";
 
 async function purchaseFromSeller3(
   price: CatalogPrice,
@@ -753,6 +759,7 @@ async function purchaseFromSeller3(
         "Content-Type": "application/json",
         Accept: "application/json",
         "User-Agent": "Mozilla/5.0 (compatible; JPRIME-Store/1.0; +https://www.jprimecheats.store)",
+        ...(TAHIR_RELAY && process.env.TAHIR_RELAY_SECRET ? { "X-Relay-Secret": String(process.env.TAHIR_RELAY_SECRET) } : {}),
       },
       body: JSON.stringify({
         product_id: productId,

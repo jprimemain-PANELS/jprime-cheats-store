@@ -1,0 +1,32 @@
+FIXED-IP RELAY FOR TAHIR (free, about 20 minutes, one time)
+
+A. Make the free server (Oracle Cloud "Always Free")
+ 1. Go to cloud.oracle.com, press "Sign up", pick region India (Mumbai) as the home region.
+    Enter the card for verification (a small refundable charge may appear). Wait for the "account ready" email.
+ 2. Menu > Compute > Instances > Create instance.
+    - Image: Ubuntu 22.04 (Change image).
+    - Shape: choose one marked "Always Free eligible" (VM.Standard.E2.1.Micro).
+    - Networking: keep "Assign a public IPv4 address" ON.
+    - SSH keys: "Generate a key pair" and DOWNLOAD the private key (save it).
+    Press Create. Wait until it says Running, then copy the "Public IP address".
+ 3. Open the ports: click the instance > its Subnet > Default Security List > Add Ingress Rules:
+    Source CIDR 0.0.0.0/0, IP protocol TCP, Destination port 443. Add the same again with port 80.
+
+B. Install the relay
+ 4. On Windows open PowerShell and connect (replace the path and IP):
+      ssh -i C:\path\to\private.key ubuntu@YOUR_PUBLIC_IP
+    (Type yes if asked.)
+ 5. In that window type:  nano setup.sh
+    Paste the whole text of the file relay/setup.sh, press Ctrl+O, Enter, Ctrl+X.
+ 6. Run:  bash setup.sh
+    When it ends it prints 3 lines: the Server IP, TAHIR_RELAY_URL and TAHIR_RELAY_SECRET. Copy them.
+
+C. Connect your website
+ 7. Vercel > your project > Settings > Environment Variables: add
+      TAHIR_RELAY_URL     (the https://....sslip.io value)
+      TAHIR_RELAY_SECRET  (the secret value)
+    Keep SELLER3_API_TOKEN as it is. Upload the zip files, then Redeploy.
+ 8. On adminshops.com > API Access > Allowed IPs: Remove the old IP and Allow the "Server IP" from step 6.
+ 9. Press Buy on a Tahir product as admin.
+
+If step 9 still shows a Cloudflare page, the seller's firewall blocks this server too: send the popup text.
