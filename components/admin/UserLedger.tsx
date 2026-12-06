@@ -38,7 +38,7 @@ type Summary = {
 type Profile = { role: string; joinedAt: string | null; balance: number | null };
 type Period = "all" | "today" | "7d" | "30d";
 
-type Filter = "all" | "topups" | "purchases" | "problems" | "other" | "unpaid";
+type Filter = "all" | "topups" | "purchases" | "check" | "other";
 
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -64,6 +64,19 @@ const plain = (e: { kind: string; title: string; product?: string; duration?: st
     case "topup_pending": return `User tried to add ${m} by UPI, but no payment was received yet.`;
     case "other": return e.direction === "in" ? `${m} added to the wallet.` : `${m} taken out of the wallet (no reason saved).`;
     default: return "";
+  }
+};
+
+const simpleTitle = (e: { kind: string; product?: string; duration?: string; direction: string; title: string }): string => {
+  const item = e.product ? `${e.product}${e.duration ? ` (${e.duration})` : ""}` : e.title;
+  switch (e.kind) {
+    case "deposit": return "Money added";
+    case "admin_credit": return "Added by admin";
+    case "admin_debit": return "Taken by admin";
+    case "refund": return "Refund";
+    case "topup_pending": return "Top-up not paid";
+    case "other": return e.direction === "in" ? "Money added" : "Money taken out";
+    default: return item;
   }
 };
 
@@ -139,9 +152,8 @@ export default function UserLedger({
     return entries.filter((e) => {
       if (filter === "topups" && !(e.kind === "deposit" || e.kind === "admin_credit")) return false;
       if (filter === "purchases" && !(e.kind === "wallet_purchase" || e.kind === "upi_purchase" || e.kind === "upi_problem")) return false;
-      if (filter === "problems" && !(e.keyStatus === "not_released" || e.keyStatus === "problem")) return false;
+      if (filter === "check" && !(e.keyStatus === "not_released" || e.keyStatus === "problem" || e.kind === "topup_pending")) return false;
       if (filter === "other" && !(e.kind === "refund" || e.kind === "admin_debit" || e.kind === "other")) return false;
-      if (filter === "unpaid" && e.kind !== "topup_pending") return false;
       if (since && !((e.at || e.estAt) && Date.parse((e.at || e.estAt)!) >= since)) return false;
       if (q && !`${e.title} ${e.product ?? ""} ${e.duration ?? ""} ${e.keyText ?? ""} ${e.orderId ?? ""} ${e.note ?? ""} ${e.statusText ?? ""}`.toLowerCase().includes(q)) return false;
       return true;
@@ -224,19 +236,18 @@ export default function UserLedger({
   }
 
   const chip = (label: string, value: string, tone: string) => (
-    <div className={`rounded-xl border px-3 py-2 ${tone}`}>
-      <p className="text-[10px] uppercase tracking-wider opacity-70">{label}</p>
-      <p className="text-sm font-bold tabular-nums">{value}</p>
+    <div className={`rounded-2xl border px-4 py-3 ${tone}`}>
+      <p className="text-xs opacity-80">{label}</p>
+      <p className="text-xl font-bold tabular-nums">{value}</p>
     </div>
   );
 
   const FILTERS: { id: Filter; label: string }[] = [
-    { id: "all", label: "All" },
-    { id: "topups", label: "Wallet top-ups" },
-    { id: "purchases", label: "Purchases" },
-    { id: "problems", label: "Problems" },
+    { id: "all", label: "Everything" },
+    { id: "topups", label: "Money added" },
+    { id: "purchases", label: "Things bought" },
+    { id: "check", label: "Needs a check" },
     { id: "other", label: "Refunds & other" },
-    { id: "unpaid", label: "Not credited" },
   ];
 
   return (
@@ -270,27 +281,21 @@ export default function UserLedger({
         <div className="mx-auto w-full max-w-4xl">
         <div className="px-4 pt-5 sm:px-5">
           <h3 className="text-lg font-bold text-white">Account ledger</h3>
-          <p className="text-xs text-slate-400">Every wallet top-up and purchase, newest first{summary?.lastPurchaseAt && <> · last purchase {new Date(summary.lastPurchaseAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</>}</p>
+          <p className="text-xs text-slate-400">Money added and things bought, newest first</p>
         </div>
 
         {/* summary: three plain numbers */}
         {summary && (
-          <div className="p-4 sm:p-5 pb-3 space-y-2">
-            <div className="grid grid-cols-3 gap-2">
-              {chip("Money added", money(summary.walletTopups + summary.adminCredits + (summary.refunds || 0)), "border-emerald-500/30 bg-emerald-500/10 text-emerald-300")}
-              {chip("Money spent", money(summary.spentFromWallet), "border-indigo-500/30 bg-indigo-500/10 text-indigo-300")}
-              {chip("Balance now", typeof (profile?.balance ?? balance) === "number" ? money((profile?.balance ?? balance) as number) : "—", "border-slate-600 bg-slate-800/60 text-white")}
+          <div className="p-4 sm:p-5 pb-3 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {chip("Added to wallet", money(summary.walletTopups + summary.adminCredits + (summary.refunds || 0)), "border-emerald-500/30 bg-emerald-500/10 text-emerald-300")}
+              {chip("Spent", money(summary.spentFromWallet), "border-indigo-500/30 bg-indigo-500/10 text-indigo-300")}
+              {chip("Wallet now", typeof (profile?.balance ?? balance) === "number" ? money((profile?.balance ?? balance) as number) : "—", "border-slate-600 bg-slate-800/60 text-white")}
             </div>
-            <p className="px-1 text-[11px] text-slate-400">
-              {summary.purchases} purchase{summary.purchases === 1 ? "" : "s"} · added by UPI {money(summary.walletTopups)}
-              {summary.adminCredits > 0 ? ` · by admin ${money(summary.adminCredits)}` : ""}
-              {summary.refunds > 0 ? ` · refunded ${money(summary.refunds)}` : ""}
-            </p>
             {((summary.problems ?? 0) > 0 || (summary.pendingTopups ?? 0) > 0) && (
-              <div className="flex flex-wrap gap-2">
-                {summary.problems > 0 && chip("Problems", String(summary.problems), "border-rose-500/40 bg-rose-500/10 text-rose-300")}
-                {(summary.pendingTopups ?? 0) > 0 && chip("Not credited", String(summary.pendingTopups), "border-amber-500/30 bg-amber-500/10 text-amber-300")}
-              </div>
+              <button onClick={() => { setFilter("check"); setLimit(40); }} className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-left text-xs font-semibold text-amber-200 cursor-pointer">
+                {(summary.problems ?? 0) + (summary.pendingTopups ?? 0)} thing{(summary.problems ?? 0) + (summary.pendingTopups ?? 0) === 1 ? "" : "s"} need a check - tap to see
+              </button>
             )}
           </div>
         )}
@@ -308,12 +313,9 @@ export default function UserLedger({
               ))}
             </div>
           </div>
-          <p className="text-[11px] text-slate-400">
-            Showing {visible.length} of {entries.length} entries · money in <span className="text-emerald-400 font-semibold">{money(shown.inn)}</span> · money out <span className="text-slate-200 font-semibold">{money(shown.out)}</span>
-          </p>
           {mismatch && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-              Balance check: the ledger says the wallet should be <b>{money(mismatch.expected)}</b> but it is <b>{money(mismatch.actual)}</b>. Something changed the balance outside these records - look at the newest entries.
+              The records say the wallet should have <b>{money(mismatch.expected)}</b>, but it has <b>{money(mismatch.actual)}</b>.
             </div>
           )}
           {recheckMsg && <div className={`rounded-lg border px-3 py-2 text-[11px] ${recheckMsg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-rose-500/30 bg-rose-500/10 text-rose-300"}`}>{recheckMsg.text}</div>}
@@ -367,38 +369,23 @@ export default function UserLedger({
 
               return (
                 <div key={e.id} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-3">
-                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${tone}`}>
+                  <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${tone}`}>
                     <Icon className="h-4 w-4" />
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-white truncate">
-                      {e.title}
-                      {e.product ? ` — ${e.product}` : ""}
-                      {e.duration ? ` (${e.duration})` : ""}
-                    </p>
-                    <p className="text-[11px] text-slate-300 mt-0.5">{plain(e)}</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {e.at ? when(e.at) : e.estAt ? "Time not saved (older record)" : when(e.at)}
-                      {e.statusText && (
-                        <span className={`font-semibold ${statusTone}`}>
-                          {" · "}
-                          {e.keyStatus === "released" ? "✓ " : e.keyStatus === "pending" ? "… " : e.keyStatus ? "✗ " : ""}
-                          {e.statusText}
-                        </span>
+                    <p className="text-sm font-semibold text-white truncate">{simpleTitle(e)}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {e.at ? when(e.at) : "Time not saved"}
+                      {isPurchase && e.keyStatus && (
+                        <span className={`font-semibold ${statusTone}`}>{e.keyStatus === "released" ? " · ✓ Key sent" : e.keyStatus === "pending" ? " · Waiting" : " · ✗ No key sent"}</span>
                       )}
-                      {e.note ? ` · ${e.note}` : ""}
+                      {e.kind === "topup_pending" && <span className="font-semibold text-amber-300"> · Payment not received</span>}
                     </p>
                     {e.keyText && (
                       <p className="text-[11px] text-slate-500 mt-0.5 font-mono break-all select-all">
-                        Key: {e.keyText}
+                        {e.keyText}
                         <button onClick={() => copyText(e.id, e.keyText!)} className="ml-2 inline-flex align-middle text-slate-400 hover:text-white cursor-pointer" aria-label="Copy key">{copied === e.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}</button>
-                      </p>
-                    )}
-                    {e.orderId && (
-                      <p className="text-[11px] text-slate-500 mt-0.5 font-mono break-all select-all">
-                        Order: {e.orderId}
-                        <button onClick={() => copyText(`o${e.id}`, e.orderId!)} className="ml-2 inline-flex align-middle text-slate-400 hover:text-white cursor-pointer" aria-label="Copy order id">{copied === `o${e.id}` ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}</button>
                       </p>
                     )}
                     {e.kind === "topup_pending" && e.orderId && (
@@ -408,29 +395,12 @@ export default function UserLedger({
                     )}
                   </div>
 
-                  {e.method !== "—" && (
-                    <span
-                      className={`hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-md border ${
-                        e.method === "WALLET"
-                          ? "text-indigo-300 border-indigo-500/30 bg-indigo-500/10"
-                          : e.method === "UPI"
-                          ? "text-sky-300 border-sky-500/30 bg-sky-500/10"
-                          : "text-amber-300 border-amber-500/30 bg-amber-500/10"
-                      }`}
-                    >
-                      {isPurchase ? `Paid by ${e.method}` : e.method}
-                    </span>
-                  )}
-
                   <div className="text-right shrink-0">
-                    <p className={`text-xs font-bold tabular-nums ${e.direction === "in" ? "text-emerald-400" : "text-slate-200"}`}>
+                    <p className={`text-sm font-bold tabular-nums ${e.kind === "topup_pending" ? "text-slate-500" : e.direction === "in" ? "text-emerald-400" : "text-slate-200"}`}>
                       {e.kind === "topup_pending" ? "" : e.direction === "in" ? "+" : "−"}
                       {money(e.amount)}
                     </p>
-                    <p className="text-[10px] text-slate-500 tabular-nums flex items-center justify-end gap-1">
-                      <Wallet className="h-3 w-3" />
-                      {e.balanceAfter === null ? "—" : `Balance ${money(e.balanceAfter)}`}
-                    </p>
+                    {e.balanceAfter !== null && <p className="text-[10px] text-slate-500 tabular-nums">Balance {money(e.balanceAfter)}</p>}
                   </div>
                 </div>
               );
