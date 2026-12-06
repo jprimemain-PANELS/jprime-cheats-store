@@ -531,7 +531,7 @@ export function ProductCard({ product, index }: ProductCardProps) {
         }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({} as any));
 
       if (response.status === 401) {
         alert("Your session has expired. Please login again.");
@@ -544,7 +544,7 @@ export function ProductCard({ product, index }: ProductCardProps) {
           setWalletBalance(result.newBalance);
         }
 
-        alert(result.error || "Wallet payment failed.");
+        alert((result.error || "Wallet payment failed. You were not charged. Please try again.") + (result.detail ? `\n\nAdmin info: ${result.detail}` : ""));
         setIsProcessing(false);
         return;
       }

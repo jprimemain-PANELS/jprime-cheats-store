@@ -95,6 +95,9 @@ function getStoredUsername(): string | null {
   }
 }
 
+const PENDING_KEY = "jp_pending_topup";
+const clearPending = () => { try { localStorage.removeItem(PENDING_KEY); } catch {} };
+
 export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: WalletModalProps) {
   const brand = useBrand();
   const [showDeposit, setShowDeposit] = useState(false);
@@ -181,8 +184,11 @@ export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: Wa
   }, [credited]);
 
   // Reset states when dialog closes
+  const mountedRef = useRef(false);
   useEffect(() => {
     if (!open) {
+      if (mountedRef.current) clearPending();
+      mountedRef.current = true;
       setNotice(null);
       setCopied(false);
       setQrLoaded(false);
@@ -201,7 +207,30 @@ export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: Wa
     }
   }, [open]);
 
+  // Resume a top-up after the page reloaded (customer left to the payment app and came back): show the QR again,
+  // or, if the time passed, check the payment once more so money that arrived is still credited.
+  useEffect(() => {
+    let p: any = null;
+    try { p = JSON.parse(localStorage.getItem(PENDING_KEY) || "null"); } catch { p = null; }
+    if (!p?.payment?.order_id || p.username !== getStoredUsername() || Date.now() > Number(p.deadline) + 30 * 60_000) { clearPending(); return; }
+    if (Date.now() < Number(p.deadline)) {
+      setQrLoaded(false); successRef.current = false; setExpired(false);
+      setDeadline(Number(p.deadline)); setSecondsLeft(Math.max(0, Math.ceil((Number(p.deadline) - Date.now()) / 1000)));
+      setPaymentData(p.payment); setShowQR(true); onOpenChange(true);
+      return;
+    }
+    if (p.payment.needs_utr === false) {
+      fetch("/api/verify-wallet-payment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gateway_order_id: p.payment.order_id }) })
+        .then((r) => r.json().catch(() => ({})))
+        .then((d) => { if (d?.success === true && d?.status === "success") { if (typeof d.balance !== "undefined") onBalanceUpdate?.(Number(d.balance)); alert("Payment received. Your wallet was credited."); } })
+        .catch(() => {});
+    }
+    clearPending();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const resetFormAndCloseFields = () => {
+    clearPending();
     setShowQR(false);
     setShowDeposit(false);
     setShowHistory(false);
@@ -279,7 +308,9 @@ export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: Wa
       setExpired(false);
       const provider = data.payment?.expires_at ? Date.parse(data.payment.expires_at) : NaN;
       const own = Date.now() + QR_LIFETIME_SECONDS * 1000;
-      setDeadline(Number.isFinite(provider) && provider > Date.now() ? Math.min(provider, own) : own);
+      const dl = Number.isFinite(provider) && provider > Date.now() ? Math.min(provider, own) : own;
+      setDeadline(dl);
+      try { localStorage.setItem(PENDING_KEY, JSON.stringify({ payment: data.payment, deadline: dl, username })); } catch {}
       setSecondsLeft(QR_LIFETIME_SECONDS);
       setPaymentData(data.payment);
       setShowQR(true);

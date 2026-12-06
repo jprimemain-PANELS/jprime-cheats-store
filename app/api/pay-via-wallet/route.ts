@@ -81,15 +81,18 @@ export async function POST(request: NextRequest) {
 
     // 3. Deliver the key.
     let key: string | null = null;
+    let deliveryError = "";
     try {
       const delivery: any = await releaseProduct({ tenantId, username, product_name: productName, duration });
       if (delivery?.success && typeof delivery.key === "string" && delivery.key.trim()) {
         key = delivery.key.trim();
       } else {
-        console.error("WALLET DELIVERY FAILED:", { username, productName, duration });
+        deliveryError = String(delivery?.error ?? delivery?.message ?? "no key returned").slice(0, 300);
+        console.error("WALLET DELIVERY FAILED:", { username, productName, duration, reason: deliveryError });
       }
     } catch (e) {
-      console.error("WALLET DELIVERY EXCEPTION:", e instanceof Error ? e.message : "unknown");
+      deliveryError = e instanceof Error ? e.message.slice(0, 300) : "exception";
+      console.error("WALLET DELIVERY EXCEPTION:", deliveryError);
     }
 
     // 4. Failure -> refund exactly once.
@@ -104,8 +107,11 @@ export async function POST(request: NextRequest) {
           balance_after: refund.balance,
           description: `Refund (delivery failed): ${productName} (${duration})`,
         });
-        return fail("Could not deliver the key right now. You were not charged.", 502, {
+        // 409 (not 502): a 502 makes the proxy replace our JSON with an HTML error page. Only store admins see the real reason.
+        const isAdmin = ["admin", "coadmin"].includes(String(role).toLowerCase());
+        return fail("Could not deliver the key right now. You were not charged.", 409, {
           newBalance: refund.balance,
+          ...(isAdmin ? { detail: deliveryError } : {}),
         });
       }
       console.error("WALLET REFUND FAILED - MANUAL REVIEW:", { username, amount: quote.price, productName, duration });

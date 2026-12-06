@@ -157,7 +157,7 @@ describe("purchases in a co-admin store", () => {
     seed("wallets", [{ tenant_id: TENANT_B, username: "andrew", balance: 0 }]);
     loginAs("rajB", TENANT_B, "raj", HOST_B);
     const res = await payViaWallet(req("/api/pay-via-wallet", { method: "POST", body: { product_name: "Widget", duration: "1 Day" } }));
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(409);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(tables.wallets.find((w) => w.tenant_id === TENANT_B && w.username === "raj")!.balance).toBe(50); // refunded
     expect(tables.purchase_history ?? []).toHaveLength(0);
@@ -171,7 +171,7 @@ describe("purchases in a co-admin store", () => {
     loginAs("rajB", TENANT_B, "raj", HOST_B);
     // B has no stock of its own -> must NOT receive the owner's key
     let res = await payViaWallet(req("/api/pay-via-wallet", { method: "POST", body: { product_name: "Widget", duration: "1 Day" } }));
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(409);
     expect(tables.stock_keys[0].is_used).toBe(false);
     // add B's own stock -> delivered, recorded under B
     seed("stock_keys", [{ tenant_id: TENANT_B, product_name: "Widget", duration: "1 Day", key_code: "B-STOCK", is_used: false }]);

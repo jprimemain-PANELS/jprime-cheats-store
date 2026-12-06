@@ -40,6 +40,7 @@ import {
   Globe,
   Store,
   UserPlus,
+  Wallet,
 } from "lucide-react";
 
 import type { Product, PriceTier } from "@/lib/products";
@@ -59,6 +60,7 @@ import DomainManager from "@/components/admin/DomainManager";
 import SetupGuide from "@/components/admin/SetupGuide";
 import SubscriptionManager from "@/components/admin/SubscriptionManager";
 import SubStoresManager from "@/components/admin/SubStoresManager";
+import DepositsPanel, { TodayDepositsCard } from "@/components/admin/DepositsPanel";
 import ApiSystemManager from "@/components/admin/ApiSystemManager";
 import GuildPartnersManager from "@/components/admin/GuildPartnersManager";
 import StoreTelegramManager from "@/components/admin/StoreTelegramManager";
@@ -96,6 +98,7 @@ type Tab =
   | "guildapi"
   | "branding"
   | "purchases"
+  | "deposits"
   | "users";
 
 // Special row inside the existing product_prices table that stores a product's status.
@@ -633,6 +636,21 @@ export default function AdminPage() {
     }, 0);
   }, [todayPurchases, priceOverrides]);
 
+  // Today's sales per product (what was really paid; falls back to the list price for old rows).
+  const todayByProduct = useMemo(() => {
+    const m = new Map<string, { total: number; count: number }>();
+    for (const p of todayPurchases as any[]) {
+      let amt = Number(String(p.price_paid ?? "").replace(/[^0-9.]/g, ""));
+      if (!Number.isFinite(amt) || !p.price_paid) {
+        const product = allProducts.find((x) => x.name === p.product_name);
+        amt = resolvePrice(priceOverrides, p.product_name, p.duration, product?.prices.find((t) => t.duration === p.duration)).priceINR;
+      }
+      const cur = m.get(p.product_name) ?? { total: 0, count: 0 };
+      m.set(p.product_name, { total: cur.total + amt, count: cur.count + 1 });
+    }
+    return Array.from(m.entries()).map(([name, v]) => ({ name, ...v })).sort((a, b) => b.total - a.total);
+  }, [todayPurchases, priceOverrides, allProducts]);
+
   // Filters the Stock Keys list by product name, duration, or key code.
   const filteredKeys = useMemo(() => {
     if (!stockSearchQuery.trim()) return keys;
@@ -805,13 +823,14 @@ export default function AdminPage() {
     ...(!isOwnerAdmin ? ([{ id: "subscription", label: "Subscription", icon: CreditCard }] as { id: Tab; label: string; icon: any; count?: number }[]) : []),
     ...(!isOwnerAdmin && ownWeb ? ([{ id: "substores", label: "Sub-stores", icon: Store }] as { id: Tab; label: string; icon: any; count?: number }[]) : []),
     { id: "purchases", label: "Purchases", icon: History, count: purchases.length },
+    { id: "deposits", label: "Deposits", icon: Wallet },
     { id: "users", label: "Users", icon: Users, count: users.length },
   ];
   // Co-admins get simple everyday names and an easy-first order; the owner keeps the original tabs.
   const SIMPLE: Partial<Record<Tab, string>> = {
     // (names are the original simple ones: nothing renamed for co-admins)
   };
-  const COADMIN_ORDER: Tab[] = ["overview", "guide", "subscription", "substores", "api", "products", "pricing", "status", "gateway", "branding", "domain", "users", "purchases", "inventory", "vip", "telegram"];
+  const COADMIN_ORDER: Tab[] = ["overview", "guide", "subscription", "substores", "api", "products", "pricing", "status", "gateway", "branding", "domain", "users", "purchases", "deposits", "inventory", "vip", "telegram"];
   const TABS = isOwnerAdmin
     ? ALL_TABS
     : COADMIN_ORDER.map((id) => ALL_TABS.find((t) => t.id === id)).filter(Boolean).map((t) => ({ ...t!, label: SIMPLE[t!.id] ?? t!.label }));
@@ -943,6 +962,24 @@ export default function AdminPage() {
               <StatCard icon={Users} label="Registered Users" value={users.length} accent="bg-violet-500/10 text-violet-400" sub="Managed active accounts" />
               <StatCard icon={ShoppingCart} label="Total Purchases" value={purchases.length} accent="bg-amber-500/10 text-amber-400" sub="All-time completed orders" />
               <StatCard icon={Calendar} label="Today's Sales" value={todayPurchases.length} accent="bg-emerald-500/10 text-emerald-400" sub={`₹${todayRevenue.toFixed(2)} revenue today`} />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <TodayDepositsCard />
+              <SectionCard icon={ShoppingCart} title="Today's sales by product">
+                {todayByProduct.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">No sales today yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {todayByProduct.map((x) => (
+                      <div key={x.name} className="flex items-center justify-between bg-slate-950/50 border border-slate-800 rounded-lg px-3.5 py-2.5">
+                        <div className="min-w-0"><p className="text-xs font-semibold text-white truncate">{x.name}</p><p className="text-[11px] text-slate-500">{x.count} sale{x.count === 1 ? "" : "s"}</p></div>
+                        <span className="text-xs font-bold text-emerald-300">₹{x.total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </SectionCard>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1421,6 +1458,8 @@ export default function AdminPage() {
         {activeTab === "api" && <ApiSystemManager />}
 
         {/* PURCHASES */}
+        {activeTab === "deposits" && <DepositsPanel />}
+
         {activeTab === "purchases" && (
           <SectionCard
             icon={History}
