@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
         });
         // 409 (not 502): a 502 makes the proxy replace our JSON with an HTML error page. Only store admins see the real reason.
         const isAdmin = ["admin", "coadmin"].includes(String(role).toLowerCase());
-        return fail("Could not deliver the key right now. You were not charged.", 409, {
+        return fail("Out of stock - ask the admin to add more stock. You were not charged.", 409, {
           newBalance: refund.balance,
           ...(isAdmin ? { detail: deliveryError } : {}),
         });

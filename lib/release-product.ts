@@ -776,7 +776,7 @@ async function purchaseFromSeller3(
       result = JSON.parse(text);
     } catch {
       console.error("SELLER 3 NON-JSON RESPONSE:", { httpStatus: response.status, bodyLength: text.length });
-      return { success: false, error: "tahir seller returned invalid data." };
+      return { success: false, error: response.status === 403 ? "tahir seller blocked this server (HTTP 403 - IP not allowed)." : `tahir seller returned invalid data (HTTP ${response.status}).` };
     }
 
     if (result?.ok !== true) {
