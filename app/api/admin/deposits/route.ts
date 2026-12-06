@@ -10,10 +10,13 @@ export async function GET(request: NextRequest) {
   const auth = await requireTenantAdmin(request);
   if (!auth.ok) return auth.response;
   const db = tdb(auth.tenant.id);
-  const r = await db.from("deposit_history").select("*").eq("status", "success").limit(1500);
+  const r = await db.from("deposit_history").select("*").eq("status", "success").order("id", { ascending: false }).limit(3000);
   if (r.error) return NextResponse.json({ success: false, error: "Could not load deposits." }, { status: 500, headers: NO_STORE });
   const t = (d: any) => Date.parse(String(d?.updated_at || d?.created_at || "")) || 0;
-  const rows = ((r.data as any[]) ?? []).sort((a, b) => t(b) - t(a)).slice(0, 600);
+  let rows = ((r.data as any[]) ?? []);
+  // Newest first by id (creation order); only if ids are not numbers, fall back to the saved time.
+  if (!rows.every((d) => Number.isFinite(Number(d.id)))) rows = rows.sort((a, b) => t(b) - t(a));
+  rows = rows.slice(0, 600);
   const names = Array.from(new Set(rows.map((d) => String(d.username))));
   const bal: Record<string, number> = {};
   if (names.length) {

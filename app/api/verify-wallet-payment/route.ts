@@ -165,6 +165,12 @@ export async function POST(request: NextRequest) {
     const resultStatus = String(result?.status || "");
 
     if (result?.ok === true && resultStatus === "success") {
+      // Save the credit time (the database function does not): the deposit list and the ledger need it. Failures are ignored on purpose.
+      try {
+        const now = new Date().toISOString();
+        await tdb(tenantId).from("wallet_transactions").update({ created_at: now }).eq("username", username).eq("type", "deposit").is("created_at", null);
+        await tdb(tenantId).from("deposit_history").update({ updated_at: now }).eq("gateway_order_id", gatewayOrderId);
+      } catch {}
       return reply(200, {
         success: true,
         status: "success",
