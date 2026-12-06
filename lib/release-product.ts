@@ -752,6 +752,7 @@ async function purchaseFromSeller3(
         Authorization: `Bearer ${apiToken}`,
         "Content-Type": "application/json",
         Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; JPRIME-Store/1.0; +https://www.jprimecheats.store)",
       },
       body: JSON.stringify({
         product_id: productId,
@@ -776,7 +777,8 @@ async function purchaseFromSeller3(
       result = JSON.parse(text);
     } catch {
       console.error("SELLER 3 NON-JSON RESPONSE:", { httpStatus: response.status, bodyLength: text.length });
-      return { success: false, error: response.status === 403 ? "tahir seller blocked this server (HTTP 403 - IP not allowed)." : `tahir seller returned invalid data (HTTP ${response.status}).` };
+      const snippet = text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+      return { success: false, error: `tahir seller replied HTTP ${response.status}, not JSON: "${snippet || "(empty)"}"` };
     }
 
     if (result?.ok !== true) {
