@@ -725,7 +725,7 @@ export async function releaseProduct({
    POST /generate  {product_id, quantity, idempotency_key}  Bearer token
    ========================================================= */
 
-const SELLER3_API_URL = "https://adminshops.com/api/v1/generate";
+const SELLER3_API_URL = "https://www.adminshops.com/api/v1/generate";
 
 async function purchaseFromSeller3(
   price: CatalogPrice,

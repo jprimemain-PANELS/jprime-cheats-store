@@ -5,7 +5,7 @@
  *   GET  /glory               your launches -> { ok, launches: [{ id, state, guild_id, price, refunded, detail }] }
  * state = pending | running | done | failed. A failed launch is refunded by the seller (refunded: true). Server only.
  */
-const BASE = "https://adminshops.com/api/v1";
+const BASE = "https://wwww.adminshops.com/api/v1";
 
 export const isGuildNo = (v: unknown) => /^[0-9]{5,20}$/.test(String(v ?? "").trim());
 export type SellerLaunch = { id: string; state: string; guild_id: string; refunded: boolean; detail: string };
