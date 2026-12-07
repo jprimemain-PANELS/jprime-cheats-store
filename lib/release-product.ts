@@ -780,7 +780,7 @@ async function purchaseFromSeller3(
     } catch {
       console.error("SELLER 3 NON-JSON RESPONSE:", { httpStatus: response.status, bodyLength: text.length });
       const snippet = text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
-      return { success: false, error: `tahir seller replied HTTP ${response.status}, not JSON: "${snippet || "(empty)"}"` };
+      return { success: false, error: `tahir seller (${TAHIR_RELAY ? "via relay" : "direct, relay NOT active"}) replied HTTP ${response.status}, not JSON: "${snippet || "(empty)"}"` };
     }
 
     if (result?.ok !== true) {
