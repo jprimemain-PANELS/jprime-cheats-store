@@ -545,7 +545,7 @@ export default function StoreTelegramManager() {
                   onChange={(e) => setTestText((p) => ({ ...p, [d.id]: e.target.value }))}
                   maxLength={1000}
                   rows={3}
-                  placeholder="Type your own test message here, e.g. Hello from JPRIME store"
+                  placeholder="Type your own test message here, e.g. Hello from my store"
                   className="w-full resize-y rounded-lg bg-slate-950 border border-slate-700 focus:border-indigo-500 outline-none px-3 py-2 text-xs text-slate-200"
                 />
               </div>

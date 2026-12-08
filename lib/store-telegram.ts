@@ -79,9 +79,11 @@ async function storeSite(tenantId: string): Promise<{ url: string; label: string
     const { data } = await supabaseAdmin.from("tenant_domains").select("host, verified").eq("tenant_id", tenantId);
     const hosts = ((data as any[]) ?? []).filter((r) => r?.verified === true && r?.host).map((r) => String(r.host).toLowerCase());
     if (!hosts.length) return null;
-    // Never show the owner's shop as a co-admin's link.
+    // Platform-owned bases: a host under one of these is only the store's free subdomain. A co-admin's OWN domain wins.
+    const bases = ["jprimecheats.store", "adminshop.store", "adminshops.store", ...String(process.env.PLATFORM_BASE_DOMAINS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)];
+    const isPlatform = (h: string) => bases.some((b) => h === b || h === "www." + b || h.endsWith("." + b));
     const own = hosts.filter((h) => h !== "jprimecheats.store" && h !== "www.jprimecheats.store");
-    const custom = own.filter((h) => !h.endsWith(".jprimecheats.store"));
+    const custom = own.filter((h) => !isPlatform(h)).sort((x, y) => Number(x.startsWith("www.")) - Number(y.startsWith("www.")));
     const host = (custom[0] || own[0] || "").trim();
     if (!host) return null;
     return { url: `https://${host}/`, label: host.replace(/^www\./, "") };
