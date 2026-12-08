@@ -1,16 +1,21 @@
 import { readSetting, writeSetting } from "@/lib/tenant-db";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { buildPurchaseMessage, buyMarkup, type PurchaseNotice } from "@/lib/telegram";
 
 /**
  * Per-store Telegram alerts for CO-ADMIN stores. The owner's own destinations (lib/telegram.ts) are untouched.
  * One bot token + one chat id per store, stored under that store's own prefixed settings key.
  * The token is never returned to the browser (only a masked hint) and is never logged.
+ *
+ * The alert looks exactly like the owner's: same card, link + "Buy Access Now" button pointing to THIS store's
+ * own domain (custom domain first, otherwise its subdomain). A full-key (personal) bot also shows the real price
+ * and the buyer's wallet balance, like the owner's private bot.
  */
 
 const KEY = "store_telegram";
 export type StoreKeyMode = "hidden" | "masked" | "full";
 type Stored = { bot_token?: string; chat_id?: string; enabled?: boolean; key_mode?: StoreKeyMode };
 
-const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const modes: StoreKeyMode[] = ["hidden", "masked", "full"];
 
 async function load(tenantId: string): Promise<Stored> {
@@ -65,18 +70,48 @@ export async function testStoreTelegram(tenantId: string): Promise<{ ok: boolean
   return r.ok ? { ok: true, message: "Test message sent. Check Telegram." } : { ok: false, message: r.error || "Failed." };
 }
 
-export type StoreNotice = { username: string; product: string; duration: string; amount: number; method?: string; key?: string; reseller?: boolean };
+export type StoreNotice = { username: string; product: string; duration: string; amount: number; method?: string; key?: string; reseller?: boolean; balance?: number | null; vip?: boolean };
+
+/** This store's own public link: a verified custom domain first, otherwise its subdomain. Null when none. */
+async function storeSite(tenantId: string): Promise<{ url: string; label: string } | null> {
+  try {
+    const { data } = await supabaseAdmin.from("tenant_domains").select("host, verified").eq("tenant_id", tenantId);
+    const hosts = ((data as any[]) ?? []).filter((r) => r?.verified === true && r?.host).map((r) => String(r.host).toLowerCase());
+    if (!hosts.length) return null;
+    // Never show the owner's shop as a co-admin's link.
+    const own = hosts.filter((h) => h !== "jprimecheats.store" && h !== "www.jprimecheats.store");
+    const custom = own.filter((h) => !h.endsWith(".jprimecheats.store"));
+    const host = (custom[0] || own[0] || "").trim();
+    if (!host) return null;
+    return { url: `https://${host}/`, label: host.replace(/^www\./, "") };
+  } catch {
+    return null;
+  }
+}
 
 /** Best effort, never throws: a Telegram problem must never lose a customer's key. */
-export async function sendStorePurchase(tenantId: string, n: StoreNotice, storeName = "Store") {
+export async function sendStorePurchase(tenantId: string, n: StoreNotice, _storeName = "Store") {
   try {
     const c = await load(tenantId);
     if (!c.enabled || !c.bot_token || !c.chat_id) return;
-    const key = String(n.key ?? "").trim();
-    const mode = modes.includes(c.key_mode as any) ? c.key_mode! : "hidden";
-    const keyLine = !key || mode === "hidden" ? "" : mode === "masked" ? `\n🔑 <b>Key</b>: <code>${esc(key.slice(0, 3))}••••${esc(key.slice(-3))}</code>` : `\n🔑 <b>Key</b>: <code>${esc(key)}</code>`;
-    const text = `🛒 <b>NEW PURCHASE</b> · ${esc(storeName)}${n.method ? ` · ${esc(n.method)}` : ""}\n👤 ${esc(n.username)}\n📦 ${esc(n.product)}\n⏳ ${esc(n.duration)}${n.reseller ? "\n🏷 Reseller" : `\n💰 ₹${esc(n.amount)}`}${keyLine}`;
-    const r = await tg(c.bot_token, "sendMessage", { chat_id: c.chat_id, text, parse_mode: "HTML", disable_web_page_preview: true });
+    const mode: StoreKeyMode = modes.includes(c.key_mode as any) ? c.key_mode! : "hidden";
+    // A full-key (personal) bot is private: it also sees the real price and the buyer's wallet balance.
+    const priv = mode === "full";
+    let notice: PurchaseNotice = { ...n };
+    if (priv) {
+      try {
+        const [{ getBalance }, { loadVipRole, isVipUser }] = await Promise.all([import("@/lib/wallet"), import("@/lib/vip-role")]);
+        const balance = n.balance ?? (await getBalance(tenantId, n.username));
+        const vip = n.reseller ? isVipUser(await loadVipRole(tenantId), n.username) : false;
+        notice = { ...notice, balance, vip };
+      } catch {}
+    }
+    const site = await storeSite(tenantId);
+    const text = buildPurchaseMessage(notice, mode, priv, site);
+    const r = await tg(c.bot_token, "sendMessage", {
+      chat_id: c.chat_id, text, parse_mode: "HTML", disable_web_page_preview: true,
+      ...(site ? { reply_markup: buyMarkup(site.url) } : {}),
+    });
     if (!r.ok) console.error("STORE TELEGRAM FAILED:", r.error);
   } catch {
     console.error("STORE TELEGRAM ERROR");

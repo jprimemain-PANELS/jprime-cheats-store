@@ -186,9 +186,12 @@ const SITE_URL = "https://www.jprimecheats.store/";
 const SITE_LABEL = "jprimecheats.store";
 
 /** Inline "Buy Now" button shown under the message (Telegram URL button). */
-const BUY_MARKUP = {
-  inline_keyboard: [[{ text: "🛒  Buy Access Now  ➜", url: SITE_URL }]],
-};
+const BUY_MARKUP = buyMarkup(SITE_URL);
+
+/** Same button for any store link (a co-admin store uses its own domain). */
+export function buyMarkup(url: string) {
+  return { inline_keyboard: [[{ text: "🛒  Buy Access Now  ➜", url }]] };
+}
 
 function sendMessage(token: string, chatId: string, text: string, replyMarkup?: Record<string, unknown>) {
   return tg(token, "sendMessage", {
@@ -253,7 +256,9 @@ function cardRow(icon: string, label: string, value: string): string {
   return [head, ...rest.map((l) => `${INDENT}${esc(l)}`)].join("\n");
 }
 
-function buildPurchaseMessage(n: PurchaseNotice, mode: KeyMode, showBalance = false): string {
+/** site: undefined = the owner's shop link, null = no link line, or { url, label } for a co-admin store's own domain. */
+export function buildPurchaseMessage(n: PurchaseNotice, mode: KeyMode, showBalance = false, site?: { url: string; label: string } | null): string {
+  const link = site === undefined ? { url: SITE_URL, label: SITE_LABEL } : site;
   const time = new Date()
     .toLocaleString("en-IN", {
       day: "2-digit",
@@ -290,7 +295,7 @@ function buildPurchaseMessage(n: PurchaseNotice, mode: KeyMode, showBalance = fa
 <pre>${details}
 ${"─".repeat(30)}${keyInCard}
 ${status}</pre>${keyBelow}
-────  🌐 <a href="${SITE_URL}">${SITE_LABEL}</a>  ────`;
+${link ? `────  🌐 <a href="${esc(link.url)}">${esc(link.label)}</a>  ────` : ""}`;
 }
 
 /** Best effort: never throws, so a Telegram problem can never lose a customer's key. */
